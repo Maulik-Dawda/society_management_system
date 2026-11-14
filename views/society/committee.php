@@ -4,87 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Managing Committee - Meridian Heights CHS</title>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<style>
-  :root{ --paper:#F3F1E9; --paper-raised:#FFFEFA; --ink:#23281F; --ink-soft:#5B5F52; --line:#DAD5C4; --green:#1F5C4A; --green-dark:#123D31; --green-tint:#E4EDE7; --gold:#B9812A; --gold-tint:#F5E9D2; --rust:#B14A2E; --rust-tint:#F4E1D8; --radius:10px; }
-  *{box-sizing:border-box; margin:0; padding:0;}
-  body{background:var(--paper); color:var(--ink); font-family:'Inter',sans-serif;}
-  .app{display:flex; min-height:100vh;}
-  .sidebar{width:230px; background:var(--green-dark); color:#EFE9DA; flex-shrink:0; padding:26px 18px; display:flex; flex-direction:column;}
-  .sidebar .brand{font-family:'Fraunces',serif; font-weight:600; font-size:16px; margin-bottom:2px;}
-  .sidebar .subbrand{font-size:11px; color:#9FB3A8; margin-bottom:30px;}
-  .navgroup{margin-bottom:22px;}
-  .navlabel{font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:#7C9488; padding:0 12px; margin-bottom:8px;}
-  .navitem{display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:8px; font-size:13.5px; font-weight:500; color:#D9E5DD; cursor:pointer; margin-bottom:2px; text-decoration:none;}
-  .navitem .ic{width:18px; text-align:center; font-size:14px; opacity:.85;}
-  .navitem:hover{background:rgba(255,255,255,.06);}
-  .navitem.active{background:#EFE9DA; color:var(--green-dark);}
-  .langswitch{display:flex; border:1px solid rgba(255,255,255,.18); border-radius:8px; overflow:hidden; margin-bottom:18px;}
-  .langswitch div{flex:1; text-align:center; padding:8px 6px; font-size:12px; font-weight:500; color:#B9C7BE;}
-  .langswitch div.active{background:#EFE9DA; color:var(--green-dark);}
-  .sidebar-foot{margin-top:auto; padding-top:16px; border-top:1px solid rgba(255,255,255,.12); font-size:11.5px; color:#9FB3A8; display:flex; align-items:center; justify-content:space-between;}
-  .avatar{width:26px; height:26px; border-radius:50%; background:var(--gold); color:#fff; display:flex; align-items:center; justify-content:center; font-family:'Fraunces',serif; font-weight:600; font-size:11px;}
-  .main{flex:1; padding:32px 40px 80px; overflow-x:hidden;}
-  .content-wrap{max-width:1180px; margin:0 auto;}
-  .topbar{display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:28px; border-bottom:1.5px solid var(--ink); padding-bottom:18px;}
-  .topbar h1{font-family:'Fraunces',serif; font-weight:600; font-size:32px;}
-  .topbar .meta{text-align:right; font-size:12.5px; color:var(--ink-soft);}
-  
-  .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); border:1px solid var(--line); margin-bottom:28px; border-radius:var(--radius); overflow:hidden;}
-  .stat{background:var(--paper-raised); padding:18px 20px;}
-  .stat .label{font-size:11.5px; text-transform:uppercase; letter-spacing:.07em; color:var(--ink-soft); margin-bottom:8px;}
-  .stat .val{font-family:'Fraunces',serif; font-size:26px; font-weight:600;}
-  .stat .sub{font-size:12px; color:var(--ink-soft); margin-top:4px;}
-
-  /* Executive Cards Grid */
-  .exec-grid{display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; margin-bottom:32px;}
-  .exec-card{background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius); padding:24px; position:relative; box-shadow:0 2px 8px rgba(0,0,0,0.02);}
-  .exec-card.chairman{border-top:4px solid var(--gold);}
-  .exec-card.secretary{border-top:4px solid var(--green);}
-  .exec-card.treasurer{border-top:4px solid var(--rust);}
-  .exec-card .role-tag{font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:12px; display:inline-block; padding:3px 10px; border-radius:12px;}
-  .exec-card.chairman .role-tag{background:var(--gold-tint); color:var(--gold);}
-  .exec-card.secretary .role-tag{background:var(--green-tint); color:var(--green-dark);}
-  .exec-card.treasurer .role-tag{background:var(--rust-tint); color:var(--rust);}
-  
-  .exec-card .person{display:flex; align-items:center; gap:14px; margin-bottom:16px;}
-  .exec-card .person-avatar{width:46px; height:46px; border-radius:50%; background:var(--green-tint); color:var(--green-dark); font-family:'Fraunces',serif; font-weight:600; font-size:18px; display:flex; align-items:center; justify-content:center;}
-  .exec-card.chairman .person-avatar{background:var(--gold-tint); color:var(--gold);}
-  .exec-card.treasurer .person-avatar{background:var(--rust-tint); color:var(--rust);}
-  
-  .exec-card .name{font-family:'Fraunces',serif; font-size:18px; font-weight:600; color:var(--ink);}
-  .exec-card .flat-info{font-family:'IBM Plex Mono',monospace; font-size:12.5px; color:var(--ink-soft); margin-top:2px;}
-  .exec-card .contact-info{font-size:12.5px; color:var(--ink-soft); line-height:1.5; border-top:1px dashed var(--line); padding-top:12px; margin-bottom:16px;}
-  .exec-card .action-btn{width:100%; border:1px solid var(--line); background:var(--paper); padding:8px; border-radius:6px; font-size:12.5px; font-weight:500; cursor:pointer; color:var(--ink); transition:all 0.15s Ease;}
-  .exec-card .action-btn:hover{background:var(--green-tint); border-color:var(--green); color:var(--green-dark);}
-
-  .controls{display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:12px;}
-  .chips{display:flex; gap:8px;}
-  .chip{font-size:12.5px; padding:6px 13px; border-radius:20px; border:1px solid var(--line); background:var(--paper-raised); color:var(--ink-soft); cursor:pointer;}
-  .chip.active{background:var(--green); border-color:var(--green); color:#fff;}
-  .btn{border:none; font-family:'Inter',sans-serif; font-weight:500; font-size:13.5px; padding:11px 20px; border-radius:var(--radius); cursor:pointer; background:var(--green); color:#fff;}
-  
-  .ledger{background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;}
-  .lrow{display:grid; align-items:center; padding:14px 20px; border-bottom:1px solid var(--line); gap:10px;}
-  .lrow.head{background:var(--green-tint); font-size:11px; text-transform:uppercase; color:var(--green-dark); font-weight:600;}
-  .flat{font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:500;}
-  .owner{font-size:13.5px; font-weight:500;}
-  .owner .sub{display:block; font-size:11.5px; color:var(--ink-soft); font-weight:400;}
-  .contact{font-size:12.5px; color:var(--ink-soft);}
-  .badge{font-size:11px; padding:4px 10px; border-radius:20px; font-weight:600; text-align:center; display:inline-block;}
-  .badge.chairman{background:var(--gold-tint); color:var(--gold); border:1px solid rgba(185,129,42,0.3);}
-  .badge.secretary{background:var(--green-tint); color:var(--green-dark); border:1px solid rgba(31,92,74,0.3);}
-  .badge.treasurer{background:var(--rust-tint); color:var(--rust); border:1px solid rgba(177,74,46,0.3);}
-  .badge.committee{background:#EBF3F5; color:#1C6B72; border:1px solid rgba(28,107,114,0.3);}
-  .badge.resident{background:var(--paper); color:var(--ink-soft); border:1px solid var(--line);}
-  
-  .rowbtn{font-size:11.5px; padding:6px 12px; border-radius:7px; border:1px solid var(--line); background:#fff; color:var(--green-dark); cursor:pointer; font-weight:500;}
-  .rowbtn:hover{background:var(--green-tint); border-color:var(--green);}
-
-  .alert { padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 18px; line-height: 1.5; }
-  .alert-danger { background: var(--rust-tint); color: var(--rust); border: 1px solid rgba(177,74,46,0.3); }
-  .alert-success { background: var(--green-tint); color: var(--green-dark); border: 1px solid rgba(31,92,74,0.3); }
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
 
