@@ -10,6 +10,14 @@ try {
     $app = new App();
 
     // REST API Routes (for WhatsApp Chatbot & External Integrations)
+    // WhatsApp Chatbot Dedicated Integration Routes
+    $app->post('/api/v1/whatsapp/user', ['ApiController', 'whatsappVerifyUser']);
+    $app->get('/api/v1/whatsapp/user', ['ApiController', 'whatsappGetUserData']);
+    $app->post('/api/v1/whatsapp/verify-user', ['ApiController', 'whatsappVerifyUser']);
+    $app->get('/api/v1/whatsapp/verify-user', ['ApiController', 'whatsappVerifyUser']);
+    $app->get('/api/v1/whatsapp/user-data', ['ApiController', 'whatsappGetUserData']);
+    $app->post('/api/v1/whatsapp/user-data', ['ApiController', 'whatsappGetUserData']);
+
     $app->get('/api/v1/auth/login', ['ApiController', 'login']);
     $app->post('/api/v1/auth/login', ['ApiController', 'login']);
     $app->get('/api/v1/auth/user-login', ['ApiController', 'userLogin']);

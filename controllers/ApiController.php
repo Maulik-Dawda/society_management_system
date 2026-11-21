@@ -469,6 +469,350 @@ class ApiController extends Controller {
         ]);
     }
 
+    /**
+     * POST /api/v1/whatsapp/user
+     * POST /api/v1/whatsapp/verify-user
+     * WhatsApp Chatbot Step 1: User enters mobile number -> Chatbot sends POST request.
+     */
+    public function whatsappVerifyUser() {
+        $input = $this->getJsonInput();
+        $rawMobile = trim(
+            $input['mobile_number'] ??
+            $input['mobile'] ??
+            $input['phone_number'] ??
+            $input['phone'] ??
+            $input['WaId'] ??
+            $input['wa_id'] ??
+            $input['from'] ??
+            $input['From'] ??
+            $_GET['mobile'] ??
+            $_GET['mobile_number'] ??
+            $_GET['phone'] ??
+            ''
+        );
+
+        // Strip whatsapp: prefix if coming from Twilio/WhatsApp webhook
+        $rawMobile = str_ireplace('whatsapp:', '', $rawMobile);
+        $cleanDigits = preg_replace('/[^0-9]/', '', $rawMobile);
+        $last10 = (strlen($cleanDigits) >= 10) ? substr($cleanDigits, -10) : $cleanDigits;
+
+        if (empty($last10) || strlen($last10) < 10) {
+            return $this->jsonResponse([
+                'status' => 'error',
+                'exists' => false,
+                'message' => 'Please provide a valid 10-digit mobile number.',
+                'whatsapp_reply' => "⚠️ *Invalid Mobile Number*\nPlease enter a valid 10-digit registered mobile number."
+            ], 400);
+        }
+
+        $userModel = new User();
+        $user = $userModel->findByMobile($last10);
+
+        // If not found in users table, check members table
+        if (!$user) {
+            $stmtM = $userModel->getDb()->prepare("SELECT * FROM members WHERE owner_phone LIKE :p OR tenant_phone LIKE :p LIMIT 1");
+            $stmtM->execute([':p' => "%{$last10}"]);
+            $member = $stmtM->fetch();
+            if ($member) {
+                $user = [
+                    'id' => $member['user_id'] ?: $member['id'],
+                    'name' => $member['owner_name'] ?: ($member['tenant_name'] ?: 'Resident'),
+                    'mobile_number' => $last10,
+                    'is_admin' => 0
+                ];
+            }
+        }
+
+        if (!$user) {
+            return $this->jsonResponse([
+                'status' => 'error',
+                'exists' => false,
+                'message' => "Mobile number {$last10} is not registered in our records.",
+                'whatsapp_reply' => "❌ *Mobile Number Not Registered*\n\nThe mobile number *{$last10}* was not found in our society records.\n\nPlease contact your society administrator or visit the society portal to register."
+            ], 404);
+        }
+
+        $userId = intval($user['id']);
+        $userName = $user['name'] ?? 'Resident';
+
+        // Fetch user societies & flat details
+        $userSocieties = $userModel->getUserSocieties($last10, $userId);
+        $primarySoc = !empty($userSocieties) ? $userSocieties[0] : null;
+        $societyId = intval($primarySoc['id'] ?? $primarySoc['society_id'] ?? 1);
+        $societyName = $primarySoc['name'] ?? $primarySoc['society_name'] ?? 'Meridian Heights CHS';
+        $flatNumber = $primarySoc['flat_number'] ?? 'N/A';
+        $role = $primarySoc['committee_role'] ?? 'Resident';
+
+        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = $_SERVER['HTTP_HOST'] ?? 'chocolate-chimpanzee-235196.hostingersite.com';
+        $baseUrl = "{$protocol}://{$host}";
+
+        $getUserDataUrl = "{$baseUrl}/api/v1/whatsapp/user-data?mobile={$last10}";
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'exists' => true,
+            'message' => "User verified successfully for mobile number {$last10}.",
+            'user' => [
+                'user_id' => $userId,
+                'name' => $userName,
+                'mobile_number' => $last10,
+                'is_admin' => !empty($user['is_admin'])
+            ],
+            'primary_society' => [
+                'society_id' => $societyId,
+                'society_name' => $societyName,
+                'flat_number' => $flatNumber,
+                'role' => $role
+            ],
+            'get_user_data_url' => $getUserDataUrl,
+            'whatsapp_reply' => "✅ *Welcome back, {$userName}!* 👋\n\nYour mobile number *{$last10}* is verified for *{$societyName}* (Flat: *{$flatNumber}*).\n\nFetching your complete details..."
+        ], 200);
+    }
+
+    /**
+     * GET /api/v1/whatsapp/user-data
+     * GET /api/v1/whatsapp/user
+     * WhatsApp Chatbot Step 2: Retrieve complete user data using mobile number.
+     */
+    public function whatsappGetUserData() {
+        $input = $this->getJsonInput();
+        $rawMobile = trim(
+            $input['mobile'] ??
+            $input['mobile_number'] ??
+            $input['phone'] ??
+            $input['phone_number'] ??
+            $input['WaId'] ??
+            $input['wa_id'] ??
+            $input['from'] ??
+            $input['From'] ??
+            $_GET['mobile'] ??
+            $_GET['mobile_number'] ??
+            $_GET['phone'] ??
+            ''
+        );
+
+        $userId = intval($input['user_id'] ?? $input['userid'] ?? $_GET['user_id'] ?? $_GET['userid'] ?? 0);
+
+        // Strip whatsapp: prefix if present
+        $rawMobile = str_ireplace('whatsapp:', '', $rawMobile);
+        $cleanDigits = preg_replace('/[^0-9]/', '', $rawMobile);
+        $last10 = (strlen($cleanDigits) >= 10) ? substr($cleanDigits, -10) : $cleanDigits;
+
+        if (empty($last10) && $userId <= 0) {
+            return $this->jsonResponse([
+                'status' => 'error',
+                'message' => 'Mobile number or user_id query parameter is required. E.g.: ?mobile=9876543210',
+                'whatsapp_reply' => "⚠️ *Missing Parameter*\nPlease provide a valid mobile number to fetch user details."
+            ], 400);
+        }
+
+        $userModel = new User();
+        $user = null;
+
+        if ($userId > 0) {
+            $user = $userModel->findById($userId);
+            if ($user && empty($last10)) {
+                $last10 = substr(preg_replace('/[^0-9]/', '', $user['mobile_number'] ?? ''), -10);
+            }
+        }
+
+        if (!$user && !empty($last10)) {
+            $user = $userModel->findByMobile($last10);
+        }
+
+        // Check members table fallback
+        if (!$user && !empty($last10)) {
+            $stmtM = $userModel->getDb()->prepare("SELECT * FROM members WHERE owner_phone LIKE :p OR tenant_phone LIKE :p LIMIT 1");
+            $stmtM->execute([':p' => "%{$last10}"]);
+            $member = $stmtM->fetch();
+            if ($member) {
+                $user = [
+                    'id' => $member['user_id'] ?: $member['id'],
+                    'name' => $member['owner_name'] ?: ($member['tenant_name'] ?: 'Resident'),
+                    'mobile_number' => $last10,
+                    'email' => $member['owner_email'] ?? '',
+                    'is_admin' => 0
+                ];
+            }
+        }
+
+        if (!$user) {
+            return $this->jsonResponse([
+                'status' => 'error',
+                'message' => "User not found for mobile number '{$last10}'.",
+                'whatsapp_reply' => "❌ *User Not Found*\n\nNo resident profile found for mobile number *{$last10}*."
+            ], 404);
+        }
+
+        $userId = intval($user['id']);
+        $userName = $user['name'] ?? 'Resident';
+        $userEmail = $user['email'] ?? '';
+        $isAdmin = !empty($user['is_admin']);
+
+        // Fetch societies and flats
+        $userSocieties = $userModel->getUserSocieties($last10, $userId);
+        $primarySoc = !empty($userSocieties) ? $userSocieties[0] : null;
+
+        $societyId = intval($primarySoc['id'] ?? $primarySoc['society_id'] ?? 1);
+        $societyName = $primarySoc['name'] ?? $primarySoc['society_name'] ?? 'Meridian Heights CHS';
+        $flatNumber = $primarySoc['flat_number'] ?? 'N/A';
+        $role = $primarySoc['committee_role'] ?? 'Resident';
+        if (empty($role)) $role = 'Resident';
+
+        $isChairman = (stripos($role, 'Chairman') !== false || $isAdmin);
+
+        // Collect all distinct flats & roles
+        $flats = [];
+        $roles = [];
+        $societiesList = [];
+
+        foreach ($userSocieties as $s) {
+            $sId = intval($s['id'] ?? $s['society_id'] ?? 1);
+            $sName = $s['name'] ?? $s['society_name'] ?? $societyName;
+            $fNo = !empty($s['flat_number']) ? $s['flat_number'] : $flatNumber;
+            $cRole = !empty($s['committee_role']) ? $s['committee_role'] : 'Resident';
+
+            if ($fNo && $fNo !== 'N/A') $flats[] = $fNo;
+            $roleParts = array_map('trim', explode(',', $cRole));
+            foreach ($roleParts as $rp) {
+                if (!empty($rp)) $roles[] = $rp;
+            }
+
+            $societiesList[] = [
+                'society_id' => $sId,
+                'society_name' => $sName,
+                'flat_number' => $fNo,
+                'role' => $cRole
+            ];
+        }
+
+        $flats = array_values(array_unique($flats));
+        if (empty($flats)) $flats = [$flatNumber];
+        $roles = array_values(array_unique($roles));
+        if (empty($roles)) $roles = ['Resident'];
+
+        // Financial dues calculation
+        $pendingDues = 0.00;
+        $lastBillStatus = 'Paid';
+        try {
+            $stmtBills = $userModel->getDb()->prepare(
+                "SELECT SUM(amount) as total_unpaid, 
+                        (SELECT status FROM maintenance_bills WHERE society_id = :soc AND flat_number = :flat ORDER BY due_date DESC LIMIT 1) as latest_status
+                 FROM maintenance_bills 
+                 WHERE society_id = :soc AND flat_number = :flat AND status != 'Paid'"
+            );
+            $stmtBills->execute([':soc' => $societyId, ':flat' => $flatNumber]);
+            $billData = $stmtBills->fetch();
+            if ($billData) {
+                $pendingDues += floatval($billData['total_unpaid'] ?? 0);
+                if (!empty($billData['latest_status'])) {
+                    $lastBillStatus = $billData['latest_status'];
+                }
+            }
+
+            $stmtOpen = $userModel->getDb()->prepare("SELECT SUM(pending_amount) FROM opening_dues WHERE society_id = :soc AND flat_number = :flat");
+            $stmtOpen->execute([':soc' => $societyId, ':flat' => $flatNumber]);
+            $openSum = $stmtOpen->fetchColumn();
+            if ($openSum) {
+                $pendingDues += floatval($openSum);
+            }
+        } catch (Exception $e) {
+            // Non-blocking fallback
+        }
+
+        // Recent notices
+        $recentNotices = [];
+        try {
+            $stmtN = $userModel->getDb()->prepare("SELECT id, title, notice_date, is_urgent FROM notices WHERE society_id = :soc ORDER BY notice_date DESC, id DESC LIMIT 3");
+            $stmtN->execute([':soc' => $societyId]);
+            $recentNotices = $stmtN->fetchAll();
+        } catch (Exception $e) {
+        }
+
+        // Open complaints
+        $openComplaintsCount = 0;
+        try {
+            $stmtC = $userModel->getDb()->prepare("SELECT COUNT(*) FROM complaints WHERE society_id = :soc AND flat_number = :flat AND status IN ('Open', 'In Progress')");
+            $stmtC->execute([':soc' => $societyId, ':flat' => $flatNumber]);
+            $openComplaintsCount = intval($stmtC->fetchColumn());
+        } catch (Exception $e) {
+        }
+
+        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = $_SERVER['HTTP_HOST'] ?? 'chocolate-chimpanzee-235196.hostingersite.com';
+        $baseUrl = "{$protocol}://{$host}";
+
+        $complaintAddUrl = "{$baseUrl}/api/v1/complaints/add?society_id={$societyId}&phone_number={$last10}&title={title}&description={description}";
+        $noticeAddUrl = "{$baseUrl}/api/v1/notices/add?society_id={$societyId}&phone_number={$last10}&title={title}&content={content}";
+        $noticesListUrl = "{$baseUrl}/api/v1/notices?society_id={$societyId}";
+
+        $formattedDues = "₹ " . number_format($pendingDues, 2);
+
+        // Pre-formatted WhatsApp chatbot text message with clean layout
+        $rolesStr = implode(', ', $roles);
+        $flatsStr = implode(', ', $flats);
+
+        $waText = "🏢 *{$societyName}*\n";
+        $waText .= "👋 Welcome, *{$userName}*!\n\n";
+        $waText .= "📋 *Your Society Profile:*\n";
+        $waText .= "• 👤 *Name:* {$userName}\n";
+        $waText .= "• 📱 *Mobile:* {$last10}\n";
+        $waText .= "• 🏠 *Flat No:* {$flatsStr}\n";
+        $waText .= "• 🎖️ *Role:* {$rolesStr}\n";
+        $waText .= "• 💰 *Maintenance Dues:* {$formattedDues}\n";
+        if ($openComplaintsCount > 0) {
+            $waText .= "• 🛠️ *Active Complaints:* {$openComplaintsCount} in progress\n";
+        }
+        $waText .= "\n💬 *Reply with a number for service:*\n";
+        $waText .= "1️⃣ View Recent Notices\n";
+        $waText .= "2️⃣ Register a Complaint\n";
+        $waText .= "3️⃣ View Maintenance Bill Details\n";
+        $waText .= "4️⃣ Managing Committee Contacts\n";
+        if ($isChairman) {
+            $waText .= "5️⃣ 📢 Post New Society Notice (Chairman)\n";
+        }
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'user' => [
+                'id' => $userId,
+                'name' => $userName,
+                'mobile_number' => $last10,
+                'email' => $userEmail,
+                'is_admin' => $isAdmin
+            ],
+            'primary_society' => [
+                'society_id' => $societyId,
+                'society_name' => $societyName,
+                'flat_number' => $flatNumber,
+                'role' => $role,
+                'is_chairman' => $isChairman
+            ],
+            'flats' => $flats,
+            'roles' => $roles,
+            'societies' => $societiesList,
+            'financial_summary' => [
+                'pending_dues' => $pendingDues,
+                'formatted_dues' => $formattedDues,
+                'last_bill_status' => $lastBillStatus
+            ],
+            'complaints_summary' => [
+                'open_complaints_count' => $openComplaintsCount
+            ],
+            'recent_notices' => $recentNotices,
+            'available_options' => $isChairman 
+                ? ["1. View Notices", "2. Register Complaint", "3. Maintenance Dues", "4. Committee Contacts", "5. Post Notice (Chairman)"]
+                : ["1. View Notices", "2. Register Complaint", "3. Maintenance Dues", "4. Committee Contacts"],
+            'bot_action_urls' => [
+                'complaint_registration_url' => $complaintAddUrl,
+                'notice_creation_url' => $noticeAddUrl,
+                'notices_list_url' => $noticesListUrl
+            ],
+            'whatsapp_message' => $waText
+        ], 200);
+    }
+
     // GET /api/v1/societies
     public function getSocieties() {
         $societyModel = new Society();
