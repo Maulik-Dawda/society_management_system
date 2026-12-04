@@ -221,6 +221,46 @@ class Database {
                 `status` ENUM('Paid', 'Pending') DEFAULT 'Paid',
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX (`society_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+
+            "CREATE TABLE IF NOT EXISTS `parking_allocations` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `society_id` INT NOT NULL DEFAULT 1,
+                `flat_number` VARCHAR(20) NOT NULL,
+                `parking_number` VARCHAR(30) NOT NULL,
+                `slot_type` VARCHAR(30) DEFAULT 'Covered',
+                `vehicle_type` VARCHAR(30) DEFAULT 'Car',
+                `allocated_to` VARCHAR(100) NULL,
+                `status` ENUM('Allocated', 'Reserved', 'Vacant') DEFAULT 'Allocated',
+                `notes` VARCHAR(255) NULL,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX (`society_id`),
+                INDEX (`flat_number`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+
+            "CREATE TABLE IF NOT EXISTS `vouchers` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `society_id` INT NOT NULL DEFAULT 1,
+                `voucher_number` VARCHAR(50) NOT NULL,
+                `voucher_date` DATE NOT NULL,
+                `company_name` VARCHAR(150) NOT NULL,
+                `bill_number` VARCHAR(80) NULL,
+                `bill_date` DATE NULL,
+                `category` VARCHAR(80) DEFAULT 'General',
+                `items_json` TEXT NULL,
+                `amount` DECIMAL(12,2) NOT NULL,
+                `payment_mode` VARCHAR(50) DEFAULT 'Bank Transfer',
+                `payment_ref` VARCHAR(100) NULL,
+                `notes` TEXT NULL,
+                `bill_pdf_path` VARCHAR(255) NOT NULL,
+                `bill_pdf_name` VARCHAR(255) NULL,
+                `created_by_user_id` INT NULL,
+                `created_by_name` VARCHAR(100) NULL,
+                `created_by_role` VARCHAR(80) NULL,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX (`society_id`),
+                INDEX (`voucher_number`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
         ];
 

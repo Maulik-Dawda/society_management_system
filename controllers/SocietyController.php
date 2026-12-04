@@ -6,12 +6,14 @@ require_once __DIR__ . '/../models/Society.php';
 require_once __DIR__ . '/../models/Member.php';
 require_once __DIR__ . '/../models/Notice.php';
 require_once __DIR__ . '/../models/Vehicle.php';
+require_once __DIR__ . '/../models/ParkingAllocation.php';
 
 class SocietyController extends Controller {
     private $societyModel;
     private $memberModel;
     private $noticeModel;
     private $vehicleModel;
+    private $parkingModel;
 
     public function __construct() {
         if (!Session::has('user_id')) {
@@ -22,6 +24,7 @@ class SocietyController extends Controller {
         $this->memberModel = new Member();
         $this->noticeModel = new Notice();
         $this->vehicleModel = new Vehicle();
+        $this->parkingModel = new ParkingAllocation();
     }
 
     private function getActiveSocietyId() {
@@ -190,7 +193,13 @@ class SocietyController extends Controller {
     public function vehicles() {
         $societyId = $this->getActiveSocietyId();
         $vehicles = $this->vehicleModel->getAll($societyId);
-        $this->view('society/vehicles', ['vehicles' => $vehicles]);
+        $allocations = $this->parkingModel->getAll($societyId);
+        $members = $this->memberModel->getAll($societyId);
+        $this->view('society/vehicles', [
+            'vehicles' => $vehicles,
+            'allocations' => $allocations,
+            'members' => $members
+        ]);
     }
 
     public function addVehicle() {
@@ -205,6 +214,79 @@ class SocietyController extends Controller {
         $_POST['society_id'] = $this->getActiveSocietyId();
         $this->vehicleModel->create($_POST);
         Session::setFlash('success', "Vehicle {$vehicleNumber} registered for {$flatNumber}!");
+        $this->redirect('/vehicles');
+    }
+
+    public function allocateParking() {
+        $societyId = $this->getActiveSocietyId();
+        $flatNumber = trim($_POST['flat_number'] ?? '');
+        $parkingNumber = trim($_POST['parking_number'] ?? '');
+
+        if (empty($flatNumber) || empty($parkingNumber)) {
+            Session::setFlash('error', "Flat Number and Parking Number are required.");
+            $this->redirect('/vehicles');
+        }
+
+        $existing = $this->parkingModel->findByParkingNumber($societyId, $parkingNumber);
+        if ($existing) {
+            Session::setFlash('error', "Parking number '{$parkingNumber}' is already allocated to Flat {$existing['flat_number']}.");
+            $this->redirect('/vehicles');
+        }
+
+        $this->parkingModel->create([
+            'society_id' => $societyId,
+            'flat_number' => $flatNumber,
+            'parking_number' => $parkingNumber,
+            'slot_type' => $_POST['slot_type'] ?? 'Covered',
+            'vehicle_type' => $_POST['vehicle_type'] ?? 'Car',
+            'allocated_to' => $_POST['allocated_to'] ?? '',
+            'status' => $_POST['status'] ?? 'Allocated',
+            'notes' => $_POST['notes'] ?? ''
+        ]);
+
+        Session::setFlash('success', "Parking slot {$parkingNumber} allocated to Flat {$flatNumber}!");
+        $this->redirect('/vehicles');
+    }
+
+    public function updateParking() {
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_POST['id'] ?? 0);
+        $flatNumber = trim($_POST['flat_number'] ?? '');
+        $parkingNumber = trim($_POST['parking_number'] ?? '');
+
+        if ($id <= 0 || empty($flatNumber) || empty($parkingNumber)) {
+            Session::setFlash('error', "Invalid parking allocation update request.");
+            $this->redirect('/vehicles');
+        }
+
+        $existing = $this->parkingModel->findByParkingNumber($societyId, $parkingNumber, $id);
+        if ($existing) {
+            Session::setFlash('error', "Parking number '{$parkingNumber}' is already assigned to Flat {$existing['flat_number']}.");
+            $this->redirect('/vehicles');
+        }
+
+        $this->parkingModel->update($id, [
+            'society_id' => $societyId,
+            'flat_number' => $flatNumber,
+            'parking_number' => $parkingNumber,
+            'slot_type' => $_POST['slot_type'] ?? 'Covered',
+            'vehicle_type' => $_POST['vehicle_type'] ?? 'Car',
+            'allocated_to' => $_POST['allocated_to'] ?? '',
+            'status' => $_POST['status'] ?? 'Allocated',
+            'notes' => $_POST['notes'] ?? ''
+        ]);
+
+        Session::setFlash('success', "Parking allocation {$parkingNumber} updated successfully!");
+        $this->redirect('/vehicles');
+    }
+
+    public function deleteParking() {
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_POST['id'] ?? 0);
+        if ($id > 0) {
+            $this->parkingModel->delete($id, $societyId);
+            Session::setFlash('success', "Parking allocation removed.");
+        }
         $this->redirect('/vehicles');
     }
 }

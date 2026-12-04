@@ -6,12 +6,14 @@ require_once __DIR__ . '/../models/Society.php';
 require_once __DIR__ . '/../models/MaintenanceBill.php';
 require_once __DIR__ . '/../models/Payment.php';
 require_once __DIR__ . '/../models/Expense.php';
+require_once __DIR__ . '/../models/Voucher.php';
 
 class FinanceController extends Controller {
     private $societyModel;
     private $billModel;
     private $paymentModel;
     private $expenseModel;
+    private $voucherModel;
 
     public function __construct() {
         if (!Session::has('user_id')) {
@@ -22,6 +24,23 @@ class FinanceController extends Controller {
         $this->billModel = new MaintenanceBill();
         $this->paymentModel = new Payment();
         $this->expenseModel = new Expense();
+        $this->voucherModel = new Voucher();
+    }
+
+    private function getActiveSocietyId() {
+        return Session::get('active_society_id') ?? 1;
+    }
+
+    private function isVoucherAuthorized() {
+        if (!empty(Session::get('is_admin'))) {
+            return true;
+        }
+        $role = strtolower(Session::get('user_role') ?? 'Resident');
+        return (
+            strpos($role, 'chairman') !== false ||
+            strpos($role, 'secretary') !== false ||
+            strpos($role, 'treasurer') !== false
+        );
     }
 
     private function enforceRegistration() {
@@ -135,5 +154,227 @@ class FinanceController extends Controller {
         
         echo $xml;
         exit();
+    }
+
+    // ==================== VOUCHER GENERATION ====================
+
+    public function vouchers() {
+        $societyId = $this->getActiveSocietyId();
+        $society = $this->societyModel->findById($societyId);
+        $vouchers = $this->voucherModel->getAll($societyId);
+        $nextVoucherNumber = $this->voucherModel->generateNextVoucherNumber($societyId);
+        $canGenerateVoucher = $this->isVoucherAuthorized();
+
+        $this->view('finance/vouchers', [
+            'vouchers' => $vouchers,
+            'society' => $society,
+            'nextVoucherNumber' => $nextVoucherNumber,
+            'canGenerateVoucher' => $canGenerateVoucher
+        ]);
+    }
+
+    public function createVoucher() {
+        if (!$this->isVoucherAuthorized()) {
+            Session::setFlash('error', "Permission Denied: Only Secretary, Chairman, Treasurer, or Admin can generate vouchers.");
+            $this->redirect('/vouchers');
+        }
+
+        $societyId = $this->getActiveSocietyId();
+        $companyName = trim($_POST['company_name'] ?? '');
+        $voucherNumber = trim($_POST['voucher_number'] ?? '');
+        if (empty($voucherNumber)) {
+            $voucherNumber = $this->voucherModel->generateNextVoucherNumber($societyId);
+        }
+
+        // Parse items array from form
+        $itemNames = $_POST['item_name'] ?? [];
+        $itemQtys = $_POST['item_qty'] ?? [];
+        $itemRates = $_POST['item_rate'] ?? [];
+        $items = [];
+        $computedTotal = 0.0;
+
+        if (is_array($itemNames)) {
+            foreach ($itemNames as $idx => $name) {
+                $cleanName = trim($name);
+                if ($cleanName === '') continue;
+                $qty = max(1, floatval($itemQtys[$idx] ?? 1));
+                $rate = max(0, floatval($itemRates[$idx] ?? 0));
+                $lineTotal = round($qty * $rate, 2);
+                $computedTotal += $lineTotal;
+                $items[] = [
+                    'description' => $cleanName,
+                    'qty' => $qty,
+                    'rate' => $rate,
+                    'total' => $lineTotal
+                ];
+            }
+        }
+
+        $amount = floatval($_POST['amount'] ?? 0);
+        if ($amount <= 0 && $computedTotal > 0) {
+            $amount = $computedTotal;
+        }
+
+        if (empty($companyName) || $amount <= 0) {
+            Session::setFlash('error', "Company Name and a valid Amount are required to generate a voucher.");
+            $this->redirect('/vouchers');
+        }
+
+        // Validate & store uploaded PDF bill
+        if (!isset($_FILES['bill_pdf']) || $_FILES['bill_pdf']['error'] !== UPLOAD_ERR_OK) {
+            Session::setFlash('error', "Please upload a valid Bill PDF file.");
+            $this->redirect('/vouchers');
+        }
+
+        $file = $_FILES['bill_pdf'];
+        $origName = basename($file['name']);
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if ($ext !== 'pdf') {
+            Session::setFlash('error', "Only PDF files (.pdf) are allowed for bill attachment.");
+            $this->redirect('/vouchers');
+        }
+
+        // Check PDF magic header
+        $fh = fopen($file['tmp_name'], 'rb');
+        $header = $fh ? fread($fh, 5) : '';
+        if ($fh) fclose($fh);
+        if (strpos($header, '%PDF-') !== 0) {
+            Session::setFlash('error', "The uploaded file is not a valid PDF document.");
+            $this->redirect('/vouchers');
+        }
+
+        $uploadDir = __DIR__ . '/../public/uploads/vouchers';
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        $safeFileName = 'bill_' . $societyId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.pdf';
+        $destPath = $uploadDir . '/' . $safeFileName;
+
+        if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+            Session::setFlash('error', "Failed to save uploaded bill PDF on server.");
+            $this->redirect('/vouchers');
+        }
+
+        $voucherId = $this->voucherModel->create([
+            'society_id' => $societyId,
+            'voucher_number' => $voucherNumber,
+            'voucher_date' => $_POST['voucher_date'] ?? date('Y-m-d'),
+            'company_name' => $companyName,
+            'bill_number' => $_POST['bill_number'] ?? null,
+            'bill_date' => $_POST['bill_date'] ?? null,
+            'category' => $_POST['category'] ?? 'General',
+            'items_json' => json_encode($items, JSON_UNESCAPED_UNICODE),
+            'amount' => $amount,
+            'payment_mode' => $_POST['payment_mode'] ?? 'Bank Transfer',
+            'payment_ref' => $_POST['payment_ref'] ?? null,
+            'notes' => $_POST['notes'] ?? null,
+            'bill_pdf_path' => 'uploads/vouchers/' . $safeFileName,
+            'bill_pdf_name' => $origName,
+            'created_by_user_id' => Session::get('user_id'),
+            'created_by_name' => Session::get('user_name') ?? 'Authority',
+            'created_by_role' => !empty(Session::get('is_admin')) ? 'System Admin' : (Session::get('user_role') ?? 'Secretary')
+        ]);
+
+        if ($voucherId) {
+            Session::setFlash('success', "Voucher {$voucherNumber} generated for {$companyName} (₹" . number_format($amount, 2) . ") with attached Bill PDF!");
+        } else {
+            Session::setFlash('error', "Failed to save voucher record.");
+        }
+
+        $this->redirect('/vouchers');
+    }
+
+    public function getVoucherData() {
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_GET['id'] ?? 0);
+        $voucher = $this->voucherModel->findById($id, $societyId);
+
+        header('Content-Type: application/json; charset=utf-8');
+        if (!$voucher) {
+            http_response_code(404);
+            echo json_encode(['status' => 'error', 'message' => 'Voucher not found']);
+            exit();
+        }
+
+        $society = $this->societyModel->findById($societyId);
+        $items = json_decode($voucher['items_json'] ?? '[]', true);
+        if (!is_array($items)) $items = [];
+
+        echo json_encode([
+            'status' => 'success',
+            'voucher' => [
+                'id' => intval($voucher['id']),
+                'voucher_number' => $voucher['voucher_number'],
+                'voucher_date' => $voucher['voucher_date'],
+                'company_name' => $voucher['company_name'],
+                'bill_number' => $voucher['bill_number'] ?? '',
+                'bill_date' => $voucher['bill_date'] ?? '',
+                'category' => $voucher['category'] ?? 'General',
+                'items' => $items,
+                'amount' => floatval($voucher['amount']),
+                'payment_mode' => $voucher['payment_mode'] ?? 'Bank Transfer',
+                'payment_ref' => $voucher['payment_ref'] ?? '',
+                'notes' => $voucher['notes'] ?? '',
+                'bill_pdf_name' => $voucher['bill_pdf_name'] ?? 'bill.pdf',
+                'created_by_name' => $voucher['created_by_name'] ?? 'Authorized Signatory',
+                'created_by_role' => $voucher['created_by_role'] ?? 'Secretary'
+            ],
+            'society' => [
+                'name' => $society['name'] ?? 'Meridian Heights CHS',
+                'registration_number' => $society['registration_number'] ?? '',
+                'registered_address' => $society['registered_address'] ?? '',
+                'pan_number' => $society['pan_number'] ?? ''
+            ]
+        ]);
+        exit();
+    }
+
+    public function getVoucherBill() {
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_GET['id'] ?? 0);
+        $voucher = $this->voucherModel->findById($id, $societyId);
+
+        if (!$voucher || empty($voucher['bill_pdf_path'])) {
+            http_response_code(404);
+            echo "Bill PDF not found.";
+            exit();
+        }
+
+        $fullPath = __DIR__ . '/../public/' . ltrim($voucher['bill_pdf_path'], '/');
+        if (!file_exists($fullPath)) {
+            http_response_code(404);
+            echo "Bill PDF file missing from server.";
+            exit();
+        }
+
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', $voucher['bill_pdf_name'] ?? 'bill.pdf');
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="' . $safeName . '"');
+        header('Content-Length: ' . filesize($fullPath));
+        readfile($fullPath);
+        exit();
+    }
+
+    public function deleteVoucher() {
+        if (!$this->isVoucherAuthorized()) {
+            Session::setFlash('error', "Permission Denied: Only authorized committee members or Admin can delete vouchers.");
+            $this->redirect('/vouchers');
+        }
+
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_POST['id'] ?? 0);
+        if ($id > 0) {
+            $voucher = $this->voucherModel->findById($id, $societyId);
+            if ($voucher && !empty($voucher['bill_pdf_path'])) {
+                $fullPath = __DIR__ . '/../public/' . ltrim($voucher['bill_pdf_path'], '/');
+                if (file_exists($fullPath)) {
+                    @unlink($fullPath);
+                }
+            }
+            $this->voucherModel->delete($id, $societyId);
+            Session::setFlash('success', "Voucher deleted successfully.");
+        }
+        $this->redirect('/vouchers');
     }
 }

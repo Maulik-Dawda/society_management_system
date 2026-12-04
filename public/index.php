@@ -91,6 +91,10 @@ try {
     $app->get('/vehicles', ['SocietyController', 'vehicles']);
     $app->post('/vehicles/add', ['SocietyController', 'addVehicle']);
     $app->get('/society/vehicles', ['SocietyController', 'vehicles']);
+    $app->get('/parking', ['SocietyController', 'vehicles']);
+    $app->post('/parking/allocate', ['SocietyController', 'allocateParking']);
+    $app->post('/parking/update', ['SocietyController', 'updateParking']);
+    $app->post('/parking/delete', ['SocietyController', 'deleteParking']);
 
     // Define Finance Module Routes & Actions
     $app->get('/maintenance', ['FinanceController', 'maintenance']);
@@ -104,6 +108,13 @@ try {
     $app->get('/expenses', ['FinanceController', 'expenses']);
     $app->post('/expenses/add', ['FinanceController', 'addExpense']);
     $app->get('/finance/expenses', ['FinanceController', 'expenses']);
+
+    $app->get('/vouchers', ['FinanceController', 'vouchers']);
+    $app->get('/finance/vouchers', ['FinanceController', 'vouchers']);
+    $app->post('/vouchers/create', ['FinanceController', 'createVoucher']);
+    $app->get('/vouchers/data', ['FinanceController', 'getVoucherData']);
+    $app->get('/vouchers/bill', ['FinanceController', 'getVoucherBill']);
+    $app->post('/vouchers/delete', ['FinanceController', 'deleteVoucher']);
 
     $app->get('/reports', ['FinanceController', 'reports']);
     $app->get('/reports/tally-export', ['FinanceController', 'tallyExport']);

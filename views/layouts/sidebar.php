@@ -57,6 +57,14 @@ $isAdmin = !empty(Session::get('is_admin'));
       <span class="ic">★</span>
       <span>Committee Roles</span>
     </a>
+    <a href="/vehicles" data-page="vehicles" class="navitem <?= (isset($activePage) && $activePage === 'vehicles') ? 'active' : '' ?>">
+      <span class="ic">🚗</span>
+      <span>Parking & Vehicles</span>
+    </a>
+    <a href="/vouchers" data-page="vouchers" class="navitem <?= (isset($activePage) && $activePage === 'vouchers') ? 'active' : '' ?>">
+      <span class="ic">🧾</span>
+      <span>Voucher Generation</span>
+    </a>
   </div>
   <?php else: ?>
   <div class="navgroup">
@@ -96,6 +104,10 @@ $isAdmin = !empty(Session::get('is_admin'));
     <a href="/expenses" data-page="expenses" class="navitem <?= (isset($activePage) && $activePage === 'expenses') ? 'active' : '' ?>">
       <span class="ic">📉</span>
       <span>Society Expenses</span>
+    </a>
+    <a href="/vouchers" data-page="vouchers" class="navitem <?= (isset($activePage) && $activePage === 'vouchers') ? 'active' : '' ?>">
+      <span class="ic">🧾</span>
+      <span>Vouchers</span>
     </a>
     <a href="/reports" data-page="reports" class="navitem <?= (isset($activePage) && $activePage === 'reports') ? 'active' : '' ?>">
       <span class="ic">📊</span>
