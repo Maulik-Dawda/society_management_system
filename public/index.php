@@ -70,9 +70,13 @@ try {
     $app->post('/registration', ['SocietyController', 'processRegistration']);
     $app->get('/society-registration', ['SocietyController', 'registration']);
     $app->get('/society/registration', ['SocietyController', 'registration']);
+    $app->post('/societies/import-excel', ['SocietyController', 'importSocietiesExcel']);
+    $app->get('/societies/demo-sheet', ['SocietyController', 'downloadSocietyDemoSheet']);
 
     $app->get('/members', ['SocietyController', 'members']);
     $app->post('/members/add', ['SocietyController', 'addMember']);
+    $app->post('/members/import-excel', ['SocietyController', 'importMembersExcel']);
+    $app->get('/members/demo-sheet', ['SocietyController', 'downloadMemberDemoSheet']);
     $app->get('/society/members', ['SocietyController', 'members']);
 
     $app->get('/committee', ['SocietyController', 'committee']);

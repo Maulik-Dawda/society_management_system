@@ -8,6 +8,16 @@
     <h2>Add member</h2>
     <div class="hint">Flat, ownership, and user login details in one record.</div>
 
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--primary-light); border:1px solid var(--primary-tint); padding:10px 12px; border-radius:10px; margin-bottom:16px;">
+      <div style="font-size:12px; color:var(--primary-dark);">
+        <b>Bulk Import?</b> Add multiple members via Excel
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="rowbtn" onclick="downloadDemoSheet('member')" style="font-size:11px; padding:5px 8px;">⬇ Demo Sheet</button>
+        <button type="button" class="btn" onclick="document.getElementById('memberform').classList.remove('open'); document.getElementById('memberExcelModal').classList.add('open');" style="font-size:11.5px; padding:6px 10px;">📊 Add Using Excel</button>
+      </div>
+    </div>
+
     <div class="sectionlbl">Flat & owner details</div>
     <div class="row2">
       <div class="field"><label>Flat number *</label><input type="text" name="flat_number" placeholder="e.g. A-102" required></div>
@@ -378,5 +388,204 @@ function openAssignModal(memberId, role) {
     }
     const modal = document.getElementById('assignCommitteeModal');
     if (modal) modal.classList.add('open');
+}
+</script>
+
+<!-- Bulk Import Members via Excel Drawer -->
+<div class="overlay" id="memberExcelModal">
+  <form class="drawer" id="memberExcelForm" action="/members/import-excel" method="POST" enctype="multipart/form-data" onsubmit="return submitExcelImport(event, 'member')">
+    <button type="button" class="close-btn" onclick="document.getElementById('memberExcelModal').classList.remove('open')">✕</button>
+    <h2>Add Members Using Excel</h2>
+    <div class="hint">Upload an Excel (.xlsx, .xls) or CSV sheet to directly add multiple members into the database.</div>
+
+    <div style="background:var(--primary-light); border:1px solid var(--primary-tint); border-radius:10px; padding:14px; margin-bottom:18px;">
+      <div style="font-size:12.5px; font-weight:600; color:var(--primary-dark); margin-bottom:6px;">Step 1: Download Demo Sheet</div>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Fill your flat numbers, owner names, mobile numbers, and roles in the demo template.</div>
+      <button type="button" class="rowbtn" onclick="downloadDemoSheet('member')" style="background:#fff; border-color:var(--primary); color:var(--primary-dark); font-weight:600;">⬇ Download Members Demo Sheet (.xlsx)</button>
+    </div>
+
+    <div class="field">
+      <label>Step 2: Upload Filled Excel / CSV File *</label>
+      <input type="file" id="memberExcelFile" name="excel_file" accept=".xlsx,.xls,.csv" required onchange="previewExcelCount(this, 'memberExcelPreview')" style="background:var(--bg-subtle); padding:12px; border:1.5px dashed var(--primary); border-radius:10px;">
+      <div id="memberExcelPreview" style="font-size:12px; color:var(--primary-dark); margin-top:8px; font-weight:500;"></div>
+    </div>
+
+    <input type="hidden" name="rows_json" id="memberRowsJson">
+    <button type="submit" class="save-btn" id="memberExcelSubmitBtn">Upload & Add Members to Database</button>
+  </form>
+</div>
+
+<!-- Bulk Import Societies via Excel Drawer -->
+<div class="overlay" id="societyExcelModal">
+  <form class="drawer" id="societyExcelForm" action="/societies/import-excel" method="POST" enctype="multipart/form-data" onsubmit="return submitExcelImport(event, 'society')">
+    <button type="button" class="close-btn" onclick="document.getElementById('societyExcelModal').classList.remove('open')">✕</button>
+    <h2>Register Society Using Excel</h2>
+    <div class="hint">Upload an Excel (.xlsx, .xls) or CSV sheet to directly register one or more societies into the database.</div>
+
+    <div style="background:var(--primary-light); border:1px solid var(--primary-tint); border-radius:10px; padding:14px; margin-bottom:18px;">
+      <div style="font-size:12.5px; font-weight:600; color:var(--primary-dark); margin-bottom:6px;">Step 1: Download Demo Sheet</div>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Required columns: <code>society_name</code>, <code>registered_address</code>, <code>pan_number</code>.</div>
+      <button type="button" class="rowbtn" onclick="downloadDemoSheet('society')" style="background:#fff; border-color:var(--primary); color:var(--primary-dark); font-weight:600;">⬇ Download Society Demo Sheet (.xlsx)</button>
+    </div>
+
+    <div class="field">
+      <label>Step 2: Upload Filled Excel / CSV File *</label>
+      <input type="file" id="societyExcelFile" name="excel_file" accept=".xlsx,.xls,.csv" required onchange="previewExcelCount(this, 'societyExcelPreview')" style="background:var(--bg-subtle); padding:12px; border:1.5px dashed var(--primary); border-radius:10px;">
+      <div id="societyExcelPreview" style="font-size:12px; color:var(--primary-dark); margin-top:8px; font-weight:500;"></div>
+    </div>
+
+    <input type="hidden" name="rows_json" id="societyRowsJson">
+    <button type="submit" class="save-btn" id="societyExcelSubmitBtn">Upload & Register Society in Database</button>
+  </form>
+</div>
+
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script>
+function downloadDemoSheet(type) {
+  if (typeof XLSX === 'undefined') {
+    window.location.href = (type === 'society') ? '/societies/demo-sheet' : '/members/demo-sheet';
+    return;
+  }
+
+  let rows, filename, sheetName;
+  if (type === 'society') {
+    filename = 'society_demo_sheet.xlsx';
+    sheetName = 'Societies';
+    rows = [
+      {
+        society_name: 'Green Valley CHS',
+        registration_number: 'GUJ/AHM/HSG/2020/4512',
+        registration_date: '2020-06-15',
+        registered_address: 'Plot 45, Prahlad Nagar, Ahmedabad 380015',
+        pan_number: 'AAACG1234F',
+        gstin: '24AAACG1234F1Z2',
+        total_wings: 3,
+        total_flats: 60,
+        total_members: 60,
+        bank_balance: 250000,
+        cash_in_hand: 15000,
+        bank_name: 'ICICI Bank',
+        account_number: '002405009876'
+      }
+    ];
+  } else {
+    filename = 'members_demo_sheet.xlsx';
+    sheetName = 'Members';
+    rows = [
+      {
+        flat_number: 'A-101',
+        area_sqft: 1050,
+        owner_name: 'Amit Patel',
+        owner_phone: '9825012345',
+        owner_email: 'amit.patel@example.com',
+        password: 'User@1234',
+        committee_role: 'Resident',
+        is_rented: 0,
+        tenant_name: '',
+        tenant_phone: ''
+      },
+      {
+        flat_number: 'A-102',
+        area_sqft: 1200,
+        owner_name: 'Priya Shah',
+        owner_phone: '9825098765',
+        owner_email: 'priya.shah@example.com',
+        password: 'User@1234',
+        committee_role: 'Secretary',
+        is_rented: 1,
+        tenant_name: 'Rohan Verma',
+        tenant_phone: '9898011223'
+      }
+    ];
+  }
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  XLSX.writeFile(wb, filename);
+}
+
+function readSpreadsheetFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, { type: 'array', cellDates: false });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        const jsonRows = XLSX.utils.sheet_to_json(firstSheet, { defval: '', raw: false });
+        resolve(jsonRows);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    reader.onerror = () => reject(new Error('Could not read file.'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+async function previewExcelCount(input, previewId) {
+  const el = document.getElementById(previewId);
+  if (!input.files || !input.files[0]) {
+    el.textContent = '';
+    return;
+  }
+  const file = input.files[0];
+  if (typeof XLSX === 'undefined') {
+    el.textContent = 'Selected file: ' + file.name;
+    return;
+  }
+  try {
+    const rows = await readSpreadsheetFile(file);
+    el.textContent = '✓ Ready to import ' + rows.length + ' row(s) from ' + file.name;
+  } catch (err) {
+    el.textContent = '⚠ Could not parse file: ' + err.message;
+  }
+}
+
+function submitExcelImport(event, type) {
+  const isSociety = (type === 'society');
+  const fileInput = document.getElementById(isSociety ? 'societyExcelFile' : 'memberExcelFile');
+  const hiddenInput = document.getElementById(isSociety ? 'societyRowsJson' : 'memberRowsJson');
+  const form = document.getElementById(isSociety ? 'societyExcelForm' : 'memberExcelForm');
+  const btn = document.getElementById(isSociety ? 'societyExcelSubmitBtn' : 'memberExcelSubmitBtn');
+
+  if (!fileInput.files || !fileInput.files[0]) {
+    alert('Please select an Excel (.xlsx/.xls) or CSV file first.');
+    return false;
+  }
+
+  // If hiddenInput already populated by async pass, allow native submit
+  if (hiddenInput.value) {
+    return true;
+  }
+
+  // If SheetJS isn't loaded and it's CSV, let native form submit handle it
+  if (typeof XLSX === 'undefined') {
+    return true;
+  }
+
+  event.preventDefault();
+  btn.disabled = true;
+  btn.textContent = '⏳ Importing to Database...';
+
+  readSpreadsheetFile(fileInput.files[0])
+    .then(rows => {
+      if (!rows || rows.length === 0) {
+        alert('The uploaded file has no data rows.');
+        btn.disabled = false;
+        btn.textContent = isSociety ? 'Upload & Register Society in Database' : 'Upload & Add Members to Database';
+        return;
+      }
+      hiddenInput.value = JSON.stringify(rows);
+      form.submit();
+    })
+    .catch(err => {
+      alert('Failed to read Excel file: ' + err.message);
+      btn.disabled = false;
+      btn.textContent = isSociety ? 'Upload & Register Society in Database' : 'Upload & Add Members to Database';
+    });
+
+  return false;
 }
 </script>

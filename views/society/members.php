@@ -32,7 +32,9 @@
             Society Members Directory · <b><?= count($filteredMembers) ?></b> members on record
           </div>
         </div>
-        <div class="topbar-right">
+        <div class="topbar-right" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="rowbtn" onclick="downloadDemoSheet('member')" title="Download Excel Demo Sheet" style="padding:9px 12px; font-size:12.5px;">⬇ Demo Sheet</button>
+          <button type="button" class="btn ghost" onclick="document.getElementById('memberExcelModal').classList.add('open')">📊 Add Using Excel</button>
           <button class="btn btn-primary" onclick="document.getElementById('memberform').classList.add('open')">＋ Add New Member</button>
         </div>
       </div>
@@ -80,7 +82,9 @@
           <div class="chip">On rent</div>
           <div class="chip">Committee members</div>
         </div>
-        <div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="rowbtn" onclick="downloadDemoSheet('member')" style="padding:9px 12px; font-size:12.5px;">⬇ Demo Sheet</button>
+          <button type="button" class="btn ghost" onclick="document.getElementById('memberExcelModal').classList.add('open')">📊 Add Using Excel</button>
           <button class="btn btn-primary" onclick="document.getElementById('memberform').classList.add('open')">＋ Add Member</button>
         </div>
       </div>

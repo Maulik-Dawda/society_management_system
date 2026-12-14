@@ -19,6 +19,10 @@
       <div class="reg-intro">
         <h1 style="font-family:'Fraunces',serif; font-weight:600; font-size:30px;">Society Registration</h1>
         <div class="sub">View and manage your society's registered details, structure, and opening financial position.</div>
+        <div style="display:flex; justify-content:center; gap:10px; align-items:center; margin-top:14px; flex-wrap:wrap;">
+          <button type="button" class="btn" onclick="document.getElementById('societyExcelModal').classList.add('open')">📊 Add Using Excel</button>
+          <button type="button" class="rowbtn" onclick="downloadDemoSheet('society')" style="padding:10px 14px; font-size:12.5px;">⬇ Download Demo Sheet</button>
+        </div>
       </div>
 
       <?php
