@@ -588,4 +588,146 @@ function submitExcelImport(event, type) {
 
   return false;
 }
+
+/* ==================== GLOBAL LIST PAGINATION ==================== */
+(function() {
+  const DEFAULT_PAGE_SIZE = 10;
+  const instances = [];
+
+  function initContainer(container, itemSelector) {
+    if (!container || container.dataset.paginationInit === '1') return;
+    const allItems = Array.from(container.querySelectorAll(itemSelector));
+    if (allItems.length === 0) return;
+
+    container.dataset.paginationInit = '1';
+    const state = {
+      container,
+      itemSelector,
+      page: 1,
+      pageSize: parseInt(container.dataset.pageSize || DEFAULT_PAGE_SIZE, 10),
+      bar: document.createElement('div')
+    };
+    state.bar.className = 'pagination-bar';
+    container.insertAdjacentElement('afterend', state.bar);
+
+    instances.push(state);
+    render(state);
+  }
+
+  function render(state) {
+    const items = Array.from(state.container.querySelectorAll(state.itemSelector));
+    const filteredItems = items.filter(el => el.dataset.filterHidden !== '1');
+    const total = filteredItems.length;
+    const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
+
+    const startIdx = (state.page - 1) * state.pageSize;
+    const endIdx = Math.min(startIdx + state.pageSize, total);
+
+    items.forEach(el => {
+      if (el.dataset.filterHidden === '1') {
+        el.style.display = 'none';
+      }
+    });
+
+    filteredItems.forEach((el, idx) => {
+      if (idx >= startIdx && idx < endIdx) {
+        el.style.display = '';
+      } else {
+        el.style.display = 'none';
+      }
+    });
+
+    if (total === 0) {
+      state.bar.style.display = 'none';
+      return;
+    }
+    state.bar.style.display = 'flex';
+
+    // Build pagination bar HTML
+    const showingStart = startIdx + 1;
+    const showingEnd = endIdx;
+
+    let pagesHtml = '';
+    pagesHtml += `<button type="button" class="page-btn" ${state.page <= 1 ? 'disabled' : ''} data-page="${state.page - 1}">‹ Prev</button>`;
+
+    const maxButtons = 5;
+    let pStart = Math.max(1, state.page - 2);
+    let pEnd = Math.min(totalPages, pStart + maxButtons - 1);
+    if (pEnd - pStart < maxButtons - 1) {
+      pStart = Math.max(1, pEnd - maxButtons + 1);
+    }
+
+    if (pStart > 1) {
+      pagesHtml += `<button type="button" class="page-btn" data-page="1">1</button>`;
+      if (pStart > 2) pagesHtml += `<span class="page-ellipsis">…</span>`;
+    }
+
+    for (let p = pStart; p <= pEnd; p++) {
+      pagesHtml += `<button type="button" class="page-btn ${p === state.page ? 'active' : ''}" data-page="${p}">${p}</button>`;
+    }
+
+    if (pEnd < totalPages) {
+      if (pEnd < totalPages - 1) pagesHtml += `<span class="page-ellipsis">…</span>`;
+      pagesHtml += `<button type="button" class="page-btn" data-page="${totalPages}">${totalPages}</button>`;
+    }
+
+    pagesHtml += `<button type="button" class="page-btn" ${state.page >= totalPages ? 'disabled' : ''} data-page="${state.page + 1}">Next ›</button>`;
+
+    state.bar.innerHTML = `
+      <div class="pagination-left">
+        <span>Showing <strong>${showingStart}–${showingEnd}</strong> of <strong>${total}</strong></span>
+        <label style="display:inline-flex; align-items:center; gap:6px; margin:0; text-transform:none; letter-spacing:normal;">
+          <span>Per page:</span>
+          <select class="page-size-select">
+            <option value="10" ${state.pageSize === 10 ? 'selected' : ''}>10</option>
+            <option value="25" ${state.pageSize === 25 ? 'selected' : ''}>25</option>
+            <option value="50" ${state.pageSize === 50 ? 'selected' : ''}>50</option>
+            <option value="100" ${state.pageSize === 100 ? 'selected' : ''}>100</option>
+          </select>
+        </label>
+      </div>
+      <div class="pagination-controls">
+        ${pagesHtml}
+      </div>
+    `;
+
+    state.bar.querySelectorAll('.page-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetPage = parseInt(btn.dataset.page, 10);
+        if (!isNaN(targetPage) && targetPage >= 1 && targetPage <= totalPages) {
+          state.page = targetPage;
+          render(state);
+        }
+      });
+    });
+
+    const sizeSel = state.bar.querySelector('.page-size-select');
+    if (sizeSel) {
+      sizeSel.addEventListener('change', () => {
+        state.pageSize = parseInt(sizeSel.value, 10) || DEFAULT_PAGE_SIZE;
+        state.page = 1;
+        render(state);
+      });
+    }
+  }
+
+  window.refreshPagination = function(resetPage = true) {
+    instances.forEach(state => {
+      if (resetPage) state.page = 1;
+      render(state);
+    });
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.ledger:not([data-no-paginate])').forEach(el => {
+      initContainer(el, '.lrow:not(.head)');
+    });
+    document.querySelectorAll('.noticegrid:not([data-no-paginate])').forEach(el => {
+      initContainer(el, '.notice');
+    });
+  });
+})();
 </script>

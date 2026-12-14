@@ -268,8 +268,12 @@ function filterParkingRows() {
   const q = (document.getElementById('parkingSearch').value || '').trim().toLowerCase();
   document.querySelectorAll('.parking-row, .vehicle-row').forEach(row => {
     const text = row.getAttribute('data-search') || '';
-    row.style.display = (!q || text.includes(q)) ? 'grid' : 'none';
+    const match = (!q || text.includes(q));
+    row.dataset.filterHidden = match ? '' : '1';
   });
+  if (typeof window.refreshPagination === 'function') {
+    window.refreshPagination(true);
+  }
 }
 
 function openAllocateDrawer() {

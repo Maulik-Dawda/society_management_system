@@ -249,8 +249,12 @@ function filterVouchers() {
   const q = (document.getElementById('voucherSearch').value || '').trim().toLowerCase();
   document.querySelectorAll('.voucher-row').forEach(row => {
     const text = row.getAttribute('data-search') || '';
-    row.style.display = (!q || text.includes(q)) ? 'grid' : 'none';
+    const match = (!q || text.includes(q));
+    row.dataset.filterHidden = match ? '' : '1';
   });
+  if (typeof window.refreshPagination === 'function') {
+    window.refreshPagination(true);
+  }
 }
 
 function addVoucherItemRow() {
