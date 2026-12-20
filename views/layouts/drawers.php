@@ -605,8 +605,43 @@ function submitExcelImport(event, type) {
       itemSelector,
       page: 1,
       pageSize: parseInt(container.dataset.pageSize || DEFAULT_PAGE_SIZE, 10),
-      bar: document.createElement('div')
+      bar: document.createElement('div'),
+      countBadge: null
     };
+
+    // Inject Screenshot-style Directory Toolbar on .ledger containers
+    if (container.classList.contains('ledger') && !container.querySelector('.directory-toolbar')) {
+      const pageHeading = document.querySelector('.topbar h1, .topbar .page-title');
+      const titleText = container.dataset.title || (pageHeading ? pageHeading.textContent.trim() + ' Directory' : 'Records Directory');
+      const toolbar = document.createElement('div');
+      toolbar.className = 'directory-toolbar';
+      toolbar.innerHTML = `
+        <div>
+          <div class="directory-title">${titleText}</div>
+          <div class="directory-sub">Review details, status, and actions.</div>
+        </div>
+        <div class="directory-actions">
+          <div class="directory-search-wrap">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" class="directory-search-input" placeholder="Search records...">
+          </div>
+          <span class="directory-count">Showing 0 of 0</span>
+        </div>
+      `;
+      container.insertBefore(toolbar, container.firstChild);
+      state.countBadge = toolbar.querySelector('.directory-count');
+      const searchInput = toolbar.querySelector('.directory-search-input');
+      searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        Array.from(container.querySelectorAll(itemSelector)).forEach(row => {
+          const text = (row.getAttribute('data-search') || row.textContent || '').toLowerCase();
+          row.dataset.filterHidden = (!q || text.includes(q)) ? '' : '1';
+        });
+        state.page = 1;
+        render(state);
+      });
+    }
+
     state.bar.className = 'pagination-bar';
     container.insertAdjacentElement('afterend', state.bar);
 
@@ -642,9 +677,13 @@ function submitExcelImport(event, type) {
 
     if (total === 0) {
       state.bar.style.display = 'none';
+      if (state.countBadge) state.countBadge.textContent = 'Showing 0 of 0';
       return;
     }
     state.bar.style.display = 'flex';
+    if (state.countBadge) {
+      state.countBadge.textContent = `Showing ${endIdx - startIdx} of ${total}`;
+    }
 
     // Build pagination bar HTML
     const showingStart = startIdx + 1;
