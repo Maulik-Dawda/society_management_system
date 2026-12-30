@@ -13,67 +13,23 @@ require_once __DIR__ . '/../models/Vehicle.php';
 
 class ApiController extends Controller {
 
-    private function convertListsToKeyValue($value, $parentKey = '') {
-        if (!is_array($value)) {
-            return $value;
+    private function listToMap($list, $prefix = 'item') {
+        if (!is_array($list) || empty($list)) {
+            return new stdClass();
         }
-
-        // Check if array is a sequential list (0, 1, 2...)
-        $isList = ($value === []) || (array_keys($value) === range(0, count($value) - 1));
-
-        if ($isList) {
-            if (empty($value)) {
-                return new stdClass();
-            }
-
-            $keyLower = strtolower(trim((string)$parentKey));
-            $prefixMap = [
-                'roles' => 'role',
-                'allowed_options' => 'option',
-                'available_options' => 'option',
-                'flats' => 'flat',
-                'societies' => 'society',
-                'user_listed_societies' => 'society',
-                'grouped_societies' => 'society',
-                'recent_notices' => 'notice',
-                'notices' => 'notice',
-                'members' => 'member',
-                'complaints' => 'complaint',
-                'data' => 'item'
-            ];
-
-            if (isset($prefixMap[$keyLower])) {
-                $prefix = $prefixMap[$keyLower];
-            } elseif (substr($keyLower, -3) === 'ies') {
-                $prefix = substr($keyLower, 0, -3) . 'y';
-            } elseif (substr($keyLower, -1) === 's' && strlen($keyLower) > 1) {
-                $prefix = substr($keyLower, 0, -1);
-            } else {
-                $prefix = 'item';
-            }
-
-            $assoc = [];
-            $i = 1;
-            foreach ($value as $item) {
-                $assoc["{$prefix}_{$i}"] = $this->convertListsToKeyValue($item, $prefix);
-                $i++;
-            }
-            return $assoc;
+        $map = [];
+        $i = 1;
+        foreach ($list as $item) {
+            $map["{$prefix}_{$i}"] = $item;
+            $i++;
         }
-
-        // Associative array: recurse on values
-        $result = [];
-        foreach ($value as $k => $v) {
-            $result[$k] = $this->convertListsToKeyValue($v, (string)$k);
-        }
-        return $result;
+        return $map;
     }
 
     private function jsonResponse($data, $statusCode = 200) {
         header('Content-Type: application/json; charset=utf-8');
         http_response_code($statusCode);
-        $formatted = $this->convertListsToKeyValue($data);
-        echo json_encode($formatted, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         exit();
     }
 
@@ -428,7 +384,7 @@ class ApiController extends Controller {
             'society_name' => $societyName,
             'flat_no' => $primaryFlat,
             'flat_number' => $primaryFlat,
-            'flats' => $uniqueFlats
+            'flats' => $this->listToMap($uniqueFlats, 'flat')
         ]);
     }
 
@@ -515,7 +471,7 @@ class ApiController extends Controller {
             'role' => $role,
             'committee_role' => $role,
             'is_chairman' => $isChairman,
-            'roles' => $rolesList,
+            'roles' => $this->listToMap($rolesList, 'role'),
             'allowed_options' => $isChairman ? ["Create Notice", "Register Complaint"] : ["Register Complaint"],
             'whatsapp_action' => [
                 'role' => $role,
@@ -846,8 +802,8 @@ class ApiController extends Controller {
                 'role' => $role,
                 'is_chairman' => $isChairman
             ],
-            'flats' => $flats,
-            'roles' => $roles,
+            'flats' => $this->listToMap($flats, 'flat'),
+            'roles' => $this->listToMap($roles, 'role'),
             'societies' => $societiesList,
             'financial_summary' => [
                 'pending_dues' => $pendingDues,
