@@ -13,17 +13,19 @@ require_once __DIR__ . '/../models/Vehicle.php';
 
 class ApiController extends Controller {
 
-    private function listToMap($list, $prefix = 'item') {
+    private function listOfMaps($list, $keyName = 'value') {
         if (!is_array($list) || empty($list)) {
-            return new stdClass();
+            return [];
         }
-        $map = [];
-        $i = 1;
+        $result = [];
         foreach ($list as $item) {
-            $map["{$prefix}_{$i}"] = $item;
-            $i++;
+            if (is_array($item)) {
+                $result[] = $item;
+            } else {
+                $result[] = [$keyName => $item];
+            }
         }
-        return $map;
+        return $result;
     }
 
     private function jsonResponse($data, $statusCode = 200) {
@@ -384,7 +386,7 @@ class ApiController extends Controller {
             'society_name' => $societyName,
             'flat_no' => $primaryFlat,
             'flat_number' => $primaryFlat,
-            'flats' => $this->listToMap($uniqueFlats, 'flat')
+            'flats' => $this->listOfMaps($uniqueFlats, 'flat_no')
         ]);
     }
 
@@ -471,7 +473,7 @@ class ApiController extends Controller {
             'role' => $role,
             'committee_role' => $role,
             'is_chairman' => $isChairman,
-            'roles' => $this->listToMap($rolesList, 'role'),
+            'roles' => $this->listOfMaps($rolesList, 'role'),
             'allowed_options' => $isChairman ? ["Create Notice", "Register Complaint"] : ["Register Complaint"],
             'whatsapp_action' => [
                 'role' => $role,
@@ -802,8 +804,8 @@ class ApiController extends Controller {
                 'role' => $role,
                 'is_chairman' => $isChairman
             ],
-            'flats' => $this->listToMap($flats, 'flat'),
-            'roles' => $this->listToMap($roles, 'role'),
+            'flats' => $this->listOfMaps($flats, 'flat_no'),
+            'roles' => $this->listOfMaps($roles, 'role'),
             'societies' => $societiesList,
             'financial_summary' => [
                 'pending_dues' => $pendingDues,
