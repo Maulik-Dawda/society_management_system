@@ -13,10 +13,67 @@ require_once __DIR__ . '/../models/Vehicle.php';
 
 class ApiController extends Controller {
 
+    private function convertListsToKeyValue($value, $parentKey = '') {
+        if (!is_array($value)) {
+            return $value;
+        }
+
+        // Check if array is a sequential list (0, 1, 2...)
+        $isList = ($value === []) || (array_keys($value) === range(0, count($value) - 1));
+
+        if ($isList) {
+            if (empty($value)) {
+                return new stdClass();
+            }
+
+            $keyLower = strtolower(trim((string)$parentKey));
+            $prefixMap = [
+                'roles' => 'role',
+                'allowed_options' => 'option',
+                'available_options' => 'option',
+                'flats' => 'flat',
+                'societies' => 'society',
+                'user_listed_societies' => 'society',
+                'grouped_societies' => 'society',
+                'recent_notices' => 'notice',
+                'notices' => 'notice',
+                'members' => 'member',
+                'complaints' => 'complaint',
+                'data' => 'item'
+            ];
+
+            if (isset($prefixMap[$keyLower])) {
+                $prefix = $prefixMap[$keyLower];
+            } elseif (substr($keyLower, -3) === 'ies') {
+                $prefix = substr($keyLower, 0, -3) . 'y';
+            } elseif (substr($keyLower, -1) === 's' && strlen($keyLower) > 1) {
+                $prefix = substr($keyLower, 0, -1);
+            } else {
+                $prefix = 'item';
+            }
+
+            $assoc = [];
+            $i = 1;
+            foreach ($value as $item) {
+                $assoc["{$prefix}_{$i}"] = $this->convertListsToKeyValue($item, $prefix);
+                $i++;
+            }
+            return $assoc;
+        }
+
+        // Associative array: recurse on values
+        $result = [];
+        foreach ($value as $k => $v) {
+            $result[$k] = $this->convertListsToKeyValue($v, (string)$k);
+        }
+        return $result;
+    }
+
     private function jsonResponse($data, $statusCode = 200) {
         header('Content-Type: application/json; charset=utf-8');
         http_response_code($statusCode);
-        echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        $formatted = $this->convertListsToKeyValue($data);
+        echo json_encode($formatted, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         exit();
     }
 
