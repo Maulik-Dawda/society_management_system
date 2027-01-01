@@ -509,13 +509,20 @@ function viewMemberProfile(m) {
 }
 
 function openAssignModal(memberId, role) {
-    if (memberId) {
-        const select = document.getElementById('assignMemberId');
-        if (select) select.value = memberId;
+    const select = document.getElementById('assignMemberId');
+    if (select) {
+        select.value = memberId ? String(memberId) : '';
     }
     if (role) {
         const roleSelect = document.getElementById('assignCommitteeRoleSelect');
-        if (roleSelect) roleSelect.value = role;
+        if (roleSelect) {
+            const lower = String(role).toLowerCase();
+            if (lower.includes('chairman')) roleSelect.value = 'Chairman';
+            else if (lower.includes('secretary')) roleSelect.value = 'Secretary';
+            else if (lower.includes('treasurer')) roleSelect.value = 'Treasurer';
+            else if (lower.includes('committee member')) roleSelect.value = 'Committee Member';
+            else roleSelect.value = 'Resident';
+        }
     }
     const modal = document.getElementById('assignCommitteeModal');
     if (modal) modal.classList.add('open');

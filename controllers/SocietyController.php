@@ -147,8 +147,17 @@ class SocietyController extends Controller {
             $this->redirect($referer);
         }
 
-        $this->memberModel->updateCommitteeRole($memberId, $role);
-        Session::setFlash('success', "User role and designation updated successfully to '{$role}'!");
+        $updated = $this->memberModel->updateCommitteeRole($memberId, $role);
+        if ($updated) {
+            // If the updated member is the currently logged-in user, refresh their session role immediately
+            $updatedMember = $this->memberModel->findById($memberId);
+            if ($updatedMember && intval($updatedMember['user_id'] ?? 0) === intval(Session::get('user_id'))) {
+                Session::set('user_role', $updatedMember['committee_role'] ?? $role);
+            }
+            Session::setFlash('success', "User role and designation updated successfully to '{$role}'!");
+        } else {
+            Session::setFlash('error', "Failed to update committee role.");
+        }
         $this->redirect($referer);
     }
 

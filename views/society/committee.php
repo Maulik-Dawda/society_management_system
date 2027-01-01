@@ -30,11 +30,17 @@
 
       foreach ($filteredMembers as $m) {
           $role = $m['committee_role'] ?? 'Resident';
-          if ($role === 'Chairman') $chairman = $m;
-          elseif ($role === 'Secretary') $secretary = $m;
-          elseif ($role === 'Treasurer') $treasurer = $m;
-          elseif ($role === 'Committee Member') $generalCommittee[] = $m;
-          else $normalResidents[] = $m;
+          if (stripos($role, 'Chairman') !== false) {
+              $chairman = $m;
+          } elseif (stripos($role, 'Secretary') !== false) {
+              $secretary = $m;
+          } elseif (stripos($role, 'Treasurer') !== false) {
+              $treasurer = $m;
+          } elseif (stripos($role, 'Committee Member') !== false) {
+              $generalCommittee[] = $m;
+          } else {
+              $normalResidents[] = $m;
+          }
       }
       ?>
 
@@ -136,10 +142,10 @@
             <?php 
               $role = $m['committee_role'] ?? 'Resident';
               $badgeClass = 'resident';
-              if ($role === 'Chairman') $badgeClass = 'chairman';
-              elseif ($role === 'Secretary') $badgeClass = 'secretary';
-              elseif ($role === 'Treasurer') $badgeClass = 'treasurer';
-              elseif ($role === 'Committee Member') $badgeClass = 'committee';
+              if (stripos($role, 'Chairman') !== false) $badgeClass = 'chairman';
+              elseif (stripos($role, 'Secretary') !== false) $badgeClass = 'secretary';
+              elseif (stripos($role, 'Treasurer') !== false) $badgeClass = 'treasurer';
+              elseif (stripos($role, 'Committee Member') !== false) $badgeClass = 'committee';
             ?>
             <div class="lrow" style="grid-template-columns:90px 1.2fr 1.2fr 140px 110px;">
               <div class="flat"><?= htmlspecialchars($m['flat_number']) ?></div>
@@ -171,20 +177,5 @@
 </div>
 
 <?php require_once __DIR__ . '/../layouts/drawers.php'; ?>
-
-<script>
-function openAssignModal(memberId, role) {
-    if (memberId) {
-        const select = document.getElementById('assignMemberId');
-        if (select) select.value = memberId;
-    }
-    if (role) {
-        const roleSelect = document.getElementById('assignCommitteeRoleSelect');
-        if (roleSelect) roleSelect.value = role;
-    }
-    const modal = document.getElementById('assignCommitteeModal');
-    if (modal) modal.classList.add('open');
-}
-</script>
 </body>
 </html>

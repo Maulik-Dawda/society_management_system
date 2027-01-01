@@ -130,14 +130,27 @@
                   <span class="status <?= $stClass ?>"><?= htmlspecialchars($stVal) ?></span>
                 </div>
                 <div style="text-align:center">
-                  <form action="/complaints/update-status" method="POST" style="display:inline-block;">
-                    <input type="hidden" name="complaint_id" value="<?= $comp['id'] ?? 0 ?>">
-                    <select name="status" onchange="this.form.submit()" style="font-size:11.5px; font-weight:600; padding:5px 8px; border-radius:6px; border:1px solid var(--border); background:#fff; cursor:pointer;">
-                      <option value="Open" <?= $stVal === 'Open' ? 'selected' : '' ?>>Open</option>
-                      <option value="In Progress" <?= $stVal === 'In Progress' ? 'selected' : '' ?>>In Progress</option>
-                      <option value="Resolved" <?= $stVal === 'Resolved' ? 'selected' : '' ?>>Resolved</option>
-                    </select>
-                  </form>
+                  <?php
+                    $cRoleLower = strtolower($userRole ?? ($_SESSION['user_role'] ?? 'Resident'));
+                    $canUpdateComp = !empty($_SESSION['is_admin']) || (
+                        strpos($cRoleLower, 'chairman') !== false ||
+                        strpos($cRoleLower, 'secretary') !== false ||
+                        strpos($cRoleLower, 'treasurer') !== false ||
+                        strpos($cRoleLower, 'committee member') !== false
+                    );
+                  ?>
+                  <?php if ($canUpdateComp): ?>
+                    <form action="/complaints/update-status" method="POST" style="display:inline-block;">
+                      <input type="hidden" name="complaint_id" value="<?= $comp['id'] ?? 0 ?>">
+                      <select name="status" onchange="this.form.submit()" style="font-size:11.5px; font-weight:600; padding:5px 8px; border-radius:6px; border:1px solid var(--border); background:#fff; cursor:pointer;">
+                        <option value="Open" <?= $stVal === 'Open' ? 'selected' : '' ?>>Open</option>
+                        <option value="In Progress" <?= $stVal === 'In Progress' ? 'selected' : '' ?>>In Progress</option>
+                        <option value="Resolved" <?= $stVal === 'Resolved' ? 'selected' : '' ?>>Resolved</option>
+                      </select>
+                    </form>
+                  <?php else: ?>
+                    <span style="font-size:11.5px; color:var(--text-muted);">Committee Only</span>
+                  <?php endif; ?>
                 </div>
               </div>
             <?php endforeach; ?>

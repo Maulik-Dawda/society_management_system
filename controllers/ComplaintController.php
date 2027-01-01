@@ -78,6 +78,20 @@ class ComplaintController extends Controller {
     }
 
     public function updateStatus() {
+        $roleLower = strtolower(Session::get('user_role') ?? 'Resident');
+        $isAdmin = !empty(Session::get('is_admin'));
+        $isCommittee = $isAdmin || (
+            strpos($roleLower, 'chairman') !== false ||
+            strpos($roleLower, 'secretary') !== false ||
+            strpos($roleLower, 'treasurer') !== false ||
+            strpos($roleLower, 'committee member') !== false
+        );
+
+        if (!$isCommittee) {
+            Session::setFlash('error', "Permission Denied: Only Committee Members, Chairman, Secretary, Treasurer, or Admin can update complaint status.");
+            $this->redirect('/complaints');
+        }
+
         $id = intval($_POST['complaint_id'] ?? 0);
         $status = trim($_POST['status'] ?? 'Open');
 
