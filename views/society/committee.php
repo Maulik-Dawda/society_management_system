@@ -148,8 +148,8 @@
                 <span class="sub"><?= $m['is_rented'] ? 'Tenant: ' . htmlspecialchars($m['tenant_name']) : 'Owner Occupied' ?> · <?= htmlspecialchars($m['area_sqft']) ?> sq.ft</span>
               </div>
               <div class="contact">
-                <?= htmlspecialchars($m['owner_phone'] ?: '+91 98200 11234') ?><br>
-                <small><?= htmlspecialchars($m['owner_email'] ?: 'resident@society.com') ?></small>
+                <?= htmlspecialchars($m['owner_phone'] ?: 'N/A') ?><br>
+                <small><?= htmlspecialchars($m['owner_email'] ?: '—') ?></small>
               </div>
               <div style="display:flex; justify-content:center">
                 <span class="badge <?= $badgeClass ?>"><?= htmlspecialchars($role) ?></span>
@@ -160,11 +160,8 @@
             </div>
           <?php endforeach; ?>
         <?php else: ?>
-          <div class="lrow" style="grid-template-columns:90px 1.2fr 1.2fr 140px 110px;">
-            <div class="flat">A-102</div><div class="owner">Rekha Iyer<span class="sub">Owner · 980 sq.ft</span></div>
-            <div class="contact">+91 98200 11234</div>
-            <div style="display:flex; justify-content:center"><span class="badge resident">Resident</span></div>
-            <div style="text-align:center"><button class="rowbtn" onclick="document.getElementById('assignCommitteeModal').classList.add('open')">Edit Role</button></div>
+          <div style="padding:36px 20px; text-align:center; color:var(--text-muted);">
+            No society members found in database.
           </div>
         <?php endif; ?>
       </div>

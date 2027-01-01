@@ -120,66 +120,33 @@
             <div>
               <div class="detail-group">
                 <label>Opening Bank Balance</label>
-                <div class="mono-val">₹ <?= number_format($s['bank_balance'] ?? 418200, 2) ?></div>
+                <div class="mono-val">₹ <?= number_format($s['bank_balance'] ?? 0, 2) ?></div>
               </div>
               <div class="detail-group">
                 <label>Opening Cash in Hand</label>
-                <div class="mono-val">₹ <?= number_format($s['cash_in_hand'] ?? 12500, 2) ?></div>
+                <div class="mono-val">₹ <?= number_format($s['cash_in_hand'] ?? 0, 2) ?></div>
               </div>
             </div>
             <div>
               <div class="detail-group">
                 <label>Bank Name</label>
-                <div class="val"><?= htmlspecialchars($s['bank_name'] ?: 'HDFC Bank Ltd.') ?></div>
+                <div class="val"><?= htmlspecialchars($s['bank_name'] ?: 'Not set') ?></div>
               </div>
               <div class="detail-group">
                 <label>Account Number</label>
-                <div class="mono-val"><?= htmlspecialchars($s['account_number'] ?: '····4471') ?></div>
+                <div class="mono-val"><?= htmlspecialchars($s['account_number'] ?: 'Not set') ?></div>
               </div>
             </div>
           </div>
 
-          <!-- Section 4: Pending Opening Maintenance Dues -->
-          <div class="section-title">4. Pending Maintenance (Opening Dues Ledger)</div>
-          <table class="dues-table">
-            <thead>
-              <tr>
-                <th>Flat Number</th>
-                <th>Member Name</th>
-                <th style="text-align:right;">Pending Dues Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Flat B-304</strong></td>
-                <td>Vikram Shah</td>
-                <td style="text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--rust);">₹ 11,500.00</td>
-              </tr>
-              <tr>
-                <td><strong>Flat C-201</strong></td>
-                <td>Farhan Sheikh</td>
-                <td style="text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--rust);">₹ 4,500.00</td>
-              </tr>
-              <tr>
-                <td><strong>Flat D-110</strong></td>
-                <td>Suresh Rao</td>
-                <td style="text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--rust);">₹ 12,000.00</td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="totalstrip" style="margin-top:12px;">
-            <div class="lbl">Total Opening Dues Carried Forward</div>
-            <div class="val">₹ 28,000.00</div>
-          </div>
-
-          <!-- Section 5: Opening Position Summary -->
+          <!-- Section 4: Opening Position Summary -->
           <div class="summarycard" style="margin-top:24px; margin-bottom:16px;">
             <h2>Opening Position Summary</h2>
             <div class="summarygrid">
-              <div class="item"><div class="lbl">Total Members</div><div class="val"><?= htmlspecialchars($s['total_members'] ?? 84) ?></div></div>
-              <div class="item"><div class="lbl">Bank + Cash</div><div class="val">₹ <?= number_format(($s['bank_balance'] ?? 418200) + ($s['cash_in_hand'] ?? 12500), 2) ?></div></div>
-              <div class="item"><div class="lbl">Pending Dues</div><div class="val">₹ 28,000.00</div></div>
-              <div class="item"><div class="lbl">Net Opening Position</div><div class="val">₹ <?= number_format(($s['bank_balance'] ?? 418200) + ($s['cash_in_hand'] ?? 12500) + 28000, 2) ?></div></div>
+              <div class="item"><div class="lbl">Total Members</div><div class="val"><?= htmlspecialchars($s['total_members'] ?? 0) ?></div></div>
+              <div class="item"><div class="lbl">Bank + Cash</div><div class="val">₹ <?= number_format(($s['bank_balance'] ?? 0) + ($s['cash_in_hand'] ?? 0), 2) ?></div></div>
+              <div class="item"><div class="lbl">Total Flats</div><div class="val"><?= htmlspecialchars($s['total_flats'] ?? 0) ?></div></div>
+              <div class="item"><div class="lbl">Total Wings</div><div class="val"><?= htmlspecialchars($s['total_wings'] ?? 0) ?></div></div>
             </div>
           </div>
 
@@ -268,12 +235,12 @@
           <div class="balancegrid">
             <div class="balancecard">
               <div class="lbl">🏦 Bank balance</div>
-              <input class="amtinput" type="number" placeholder="0.00" name="bank_balance" value="<?= htmlspecialchars($old['bank_balance'] ?? ($s['bank_balance'] ?? 418200)) ?>" id="bankInput" oninput="recalcSummary()">
+              <input class="amtinput" type="number" placeholder="0.00" name="bank_balance" value="<?= htmlspecialchars($old['bank_balance'] ?? ($s['bank_balance'] ?? 0)) ?>" id="bankInput" oninput="recalcSummary()">
               <div class="sub">Enter bank name & account below</div>
             </div>
             <div class="balancecard">
               <div class="lbl">💵 Cash in hand</div>
-              <input class="amtinput" type="number" placeholder="0.00" name="cash_in_hand" value="<?= htmlspecialchars($old['cash_in_hand'] ?? ($s['cash_in_hand'] ?? 12500)) ?>" id="cashInput" oninput="recalcSummary()">
+              <input class="amtinput" type="number" placeholder="0.00" name="cash_in_hand" value="<?= htmlspecialchars($old['cash_in_hand'] ?? ($s['cash_in_hand'] ?? 0)) ?>" id="cashInput" oninput="recalcSummary()">
               <div class="sub">Petty cash held by treasurer</div>
             </div>
           </div>
@@ -281,11 +248,11 @@
           <div class="row2" style="margin-top:16px;">
             <div class="field">
               <label for="bank_name">Bank name</label>
-              <input type="text" id="bank_name" name="bank_name" placeholder="e.g. HDFC Bank" value="<?= htmlspecialchars($old['bank_name'] ?? ($s['bank_name'] ?? 'HDFC Bank')) ?>">
+              <input type="text" id="bank_name" name="bank_name" placeholder="e.g. HDFC Bank" value="<?= htmlspecialchars($old['bank_name'] ?? ($s['bank_name'] ?? '')) ?>">
             </div>
             <div class="field">
               <label for="account_number">Account number</label>
-              <input type="text" id="account_number" name="account_number" placeholder="····4471" value="<?= htmlspecialchars($old['account_number'] ?? ($s['account_number'] ?? '')) ?>">
+              <input type="text" id="account_number" name="account_number" placeholder="Account number" value="<?= htmlspecialchars($old['account_number'] ?? ($s['account_number'] ?? '')) ?>">
             </div>
           </div>
         </div>
@@ -294,10 +261,10 @@
         <div class="summarycard">
           <h2>Opening position summary</h2>
           <div class="summarygrid">
-            <div class="item"><div class="lbl">Total members</div><div class="val" id="sumMembers"><?= htmlspecialchars($s['total_members'] ?? 84) ?></div></div>
-            <div class="item"><div class="lbl">Bank + cash</div><div class="val" id="sumCash">₹4,30,700</div></div>
-            <div class="item"><div class="lbl">Pending dues</div><div class="val" id="sumDues">₹28,000</div></div>
-            <div class="item"><div class="lbl">Net opening position</div><div class="val" id="sumNet">₹4,58,700</div></div>
+            <div class="item"><div class="lbl">Total members</div><div class="val" id="sumMembers"><?= htmlspecialchars($s['total_members'] ?? 0) ?></div></div>
+            <div class="item"><div class="lbl">Bank + cash</div><div class="val" id="sumCash">₹0</div></div>
+            <div class="item"><div class="lbl">Pending dues</div><div class="val" id="sumDues">₹0</div></div>
+            <div class="item"><div class="lbl">Net opening position</div><div class="val" id="sumNet">₹0</div></div>
           </div>
         </div>
 

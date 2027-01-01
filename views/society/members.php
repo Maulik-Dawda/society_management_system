@@ -50,27 +50,33 @@
         <div class="alert alert-danger"><span>⚠</span> <?= htmlspecialchars($flashError) ?></div>
       <?php endif; ?>
 
+      <?php
+        $totalMembersCount = count($filteredMembers);
+        $ownerOccupiedCount = count(array_filter($filteredMembers, fn($m) => empty($m['is_rented'])));
+        $rentedCount = count(array_filter($filteredMembers, fn($m) => !empty($m['is_rented'])));
+        $committeeCount = count(array_filter($filteredMembers, fn($m) => strtolower(trim($m['committee_role'] ?? 'Resident')) !== 'resident'));
+      ?>
       <!-- Member Stats Grid -->
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-label">Total Members <span>👥</span></div>
-          <div class="stat-value"><?= count($filteredMembers) ?: 84 ?></div>
+          <div class="stat-value"><?= $totalMembersCount ?></div>
           <div class="stat-sub">Across all wings & flats</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Owner Occupied <span>🏠</span></div>
-          <div class="stat-value" style="color:var(--accent-emerald);">61</div>
+          <div class="stat-value" style="color:var(--accent-emerald);"><?= $ownerOccupiedCount ?></div>
           <div class="stat-sub">Primary owner residents</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">On Rent <span>🔑</span></div>
-          <div class="stat-value" style="color:var(--accent-amber);">23</div>
+          <div class="stat-value" style="color:var(--accent-amber);"><?= $rentedCount ?></div>
           <div class="stat-sub">Tenant occupied flats</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Vehicles Registered <span>🚗</span></div>
-          <div class="stat-value" style="color:var(--accent-blue);">112</div>
-          <div class="stat-sub">Parking slot allotments</div>
+          <div class="stat-label">Committee Members <span>★</span></div>
+          <div class="stat-value" style="color:var(--accent-blue);"><?= $committeeCount ?></div>
+          <div class="stat-sub">Assigned office bearers</div>
         </div>
       </div>
 
@@ -111,8 +117,8 @@
                   <span class="sub"><?= $m['is_rented'] ? 'Tenant: ' . htmlspecialchars($m['tenant_name']) : 'Owner Occupied' ?> · <?= htmlspecialchars($m['area_sqft']) ?> sq.ft</span>
                 </div>
                 <div class="contact">
-                  <b><?= htmlspecialchars($m['owner_phone'] ?: '+91 98200 11234') ?></b><br>
-                  <small style="color:var(--text-muted);"><?= htmlspecialchars($m['owner_email'] ?: 'resident@society.com') ?></small>
+                  <b><?= htmlspecialchars($m['owner_phone'] ?: 'N/A') ?></b><br>
+                  <small style="color:var(--text-muted);"><?= htmlspecialchars($m['owner_email'] ?: '—') ?></small>
                 </div>
                 <div style="display:flex; justify-content:center">
                   <span class="badge <?= $m['is_rented'] ? 'rented' : 'owner-occ' ?>"><?= $m['is_rented'] ? 'On Rent' : 'Owner-occ.' ?></span>
@@ -124,14 +130,8 @@
               </div>
             <?php endforeach; ?>
           <?php else: ?>
-            <div class="lrow" style="grid-template-columns:100px 1.4fr 1.2fr 110px 180px;">
-              <div><span class="flat">A-102</span></div>
-              <div class="owner">Rekha Iyer<span class="sub">Owner · 980 sq.ft</span></div>
-              <div class="contact">+91 98200 11234<br><small>rekha@gmail.com</small></div>
-              <div style="display:flex; justify-content:center"><span class="badge owner-occ">Owner-occ.</span></div>
-              <div style="display:flex; gap:6px; justify-content:center;">
-                <button class="rowbtn" onclick="document.getElementById('memberform').classList.add('open')">＋ Add Member</button>
-              </div>
+            <div style="padding:36px 20px; text-align:center; color:var(--text-muted);">
+              No members registered yet. Click <b>＋ Add Member</b> or <b>📊 Add Using Excel</b> to add members.
             </div>
           <?php endif; ?>
         </div>

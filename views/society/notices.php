@@ -84,19 +84,8 @@
             </div>
           <?php endforeach; ?>
         <?php else: ?>
-          <!-- Demo notices if DB is fresh -->
-          <div class="ncard urgent">
-            <div class="tag">⚠️ URGENT · Water Supply</div>
-            <h2>Water Tank Cleaning Schedule</h2>
-            <div class="body">Overhead water tank cleaning is scheduled for this Sunday from 9:00 AM to 2:00 PM. Water supply will remain suspended during this window. Please store sufficient water in advance.</div>
-            <div class="foot"><span>Posted on <?= date('d M Y') ?></span><span class="status-badge" style="background:var(--accent-rose-tint); color:var(--accent-rose);">Urgent</span></div>
-          </div>
-
-          <div class="ncard">
-            <div class="tag">General · Annual Meeting</div>
-            <h2>Annual General Body Meeting (AGM)</h2>
-            <div class="body">Notice is hereby given that the 12th Annual General Body Meeting of Meridian Heights CHS will be held on 15th September 2026 at the Clubhouse. All members are requested to attend.</div>
-            <div class="foot"><span>Posted on <?= date('d M Y', strtotime('-3 days')) ?></span><span class="status-badge" style="background:var(--primary-light); color:var(--primary-dark);">Chairman</span></div>
+          <div style="grid-column:1 / -1; padding:36px 20px; text-align:center; color:var(--text-muted); background:#fff; border:1px solid var(--border); border-radius:var(--radius-lg);">
+            No notices published yet.
           </div>
         <?php endif; ?>
       </div>

@@ -31,11 +31,20 @@
         <div class="alert alert-danger"><?= htmlspecialchars($flashError) ?></div>
       <?php endif; ?>
 
+      <?php
+        $billList = $bills ?? [];
+        $totalBilled = array_sum(array_map(fn($b) => floatval($b['amount'] ?? 0), $billList));
+        $paidBills = array_filter($billList, fn($b) => strtolower($b['status'] ?? '') === 'paid');
+        $collectedBillsAmt = array_sum(array_map(fn($b) => floatval($b['amount'] ?? 0), $paidBills));
+        $pendingBills = array_filter($billList, fn($b) => strtolower($b['status'] ?? '') !== 'paid');
+        $pendingBillsAmt = array_sum(array_map(fn($b) => floatval($b['amount'] ?? 0), $pendingBills));
+        $collectionPct = ($totalBilled > 0) ? round(($collectedBillsAmt / $totalBilled) * 100) : 0;
+      ?>
       <div class="stats">
-        <div class="stat"><div class="label">Total Billed</div><div class="val">₹ 8.40L</div><div class="sub">84 flats</div></div>
-        <div class="stat"><div class="label">Collected</div><div class="val">₹ 6.55L</div><div class="sub">78% collection rate</div></div>
-        <div class="stat warn"><div class="label">Overdue</div><div class="val">₹ 1.84L</div><div class="sub">23 flats pending</div></div>
-        <div class="stat"><div class="label">Late Fee Rule</div><div class="val">₹200</div><div class="sub">+1.5% after due date</div></div>
+        <div class="stat"><div class="label">Total Billed</div><div class="val">₹ <?= number_format($totalBilled, 0) ?></div><div class="sub"><?= count($billList) ?> bills</div></div>
+        <div class="stat"><div class="label">Collected</div><div class="val">₹ <?= number_format($collectedBillsAmt, 0) ?></div><div class="sub"><?= $collectionPct ?>% collection rate</div></div>
+        <div class="stat warn"><div class="label">Pending / Overdue</div><div class="val">₹ <?= number_format($pendingBillsAmt, 0) ?></div><div class="sub"><?= count($pendingBills) ?> bills pending</div></div>
+        <div class="stat"><div class="label">Paid Bills</div><div class="val"><?= count($paidBills) ?></div><div class="sub">settled in full</div></div>
       </div>
 
       <div class="controls">
@@ -75,18 +84,8 @@
             </div>
           <?php endforeach; ?>
         <?php else: ?>
-          <!-- Demo bills if DB is fresh -->
-          <div class="lrow" style="grid-template-columns:90px 1.2fr 110px 110px 110px 100px;">
-            <div class="flat">A-102</div><div class="owner">Cycle: 2026-08<br><small>Fixed Standard Charge</small></div>
-            <div class="amt">₹ 10,000.00</div><div style="text-align:center; font-family:'IBM Plex Mono',monospace; font-size:12.5px;">2026-09-10</div>
-            <div style="display:flex; justify-content:center"><span class="status paid">Paid</span></div>
-            <div style="text-align:center"><button class="btn" style="padding:4px 10px; font-size:11px;" onclick="document.getElementById('collect').classList.add('open')">Collect</button></div>
-          </div>
-          <div class="lrow" style="grid-template-columns:90px 1.2fr 110px 110px 110px 100px;">
-            <div class="flat">B-304</div><div class="owner">Cycle: 2026-08<br><small>Fixed Standard Charge</small></div>
-            <div class="amt">₹ 11,500.00</div><div style="text-align:center; font-family:'IBM Plex Mono',monospace; font-size:12.5px;">2026-08-10</div>
-            <div style="display:flex; justify-content:center"><span class="status overdue">Overdue</span></div>
-            <div style="text-align:center"><button class="btn" style="padding:4px 10px; font-size:11px;" onclick="document.getElementById('collect').classList.add('open')">Collect</button></div>
+          <div style="padding:36px 20px; text-align:center; color:var(--text-muted);">
+            No maintenance bills generated yet. Click <b>＋ Generate Bill Cycle</b> to create bills.
           </div>
         <?php endif; ?>
       </div>

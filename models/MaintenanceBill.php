@@ -16,7 +16,7 @@ class MaintenanceBill extends Model {
         $flats = $stmtMembers->fetchAll(PDO::FETCH_COLUMN);
 
         if (empty($flats)) {
-            $flats = ['A-101', 'A-102', 'A-201', 'B-101', 'B-102', 'B-201', 'C-101', 'C-102', 'D-101'];
+            return 0;
         }
 
         $stmt = $this->db->prepare("INSERT INTO maintenance_bills (

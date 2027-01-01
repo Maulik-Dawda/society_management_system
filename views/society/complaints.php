@@ -142,16 +142,8 @@
               </div>
             <?php endforeach; ?>
           <?php else: ?>
-            <div class="lrow" style="grid-template-columns:90px 1.4fr 1.2fr 110px 110px 130px;">
-              <div><span class="flat">A-102</span></div>
-              <div>
-                <div style="font-weight:700; font-size:14px;">Water Leakage in Main Pipe</div>
-                <span style="font-size:11.5px; color:var(--text-muted);">10 Sep 2026</span>
-              </div>
-              <div style="font-size:12.5px; color:var(--text-soft);">Water leaking continuously from the ceiling pipe near entrance.</div>
-              <div style="text-align:center; font-size:12px;">Plumbing</div>
-              <div style="display:flex; justify-content:center"><span class="status open">Open</span></div>
-              <div style="text-align:center"><span style="font-size:11.5px; color:var(--text-muted);">Admin Action</span></div>
+            <div style="padding:36px 20px; text-align:center; color:var(--text-muted);">
+              No complaints registered yet.
             </div>
           <?php endif; ?>
         </div>

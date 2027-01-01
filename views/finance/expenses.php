@@ -31,11 +31,20 @@
         <div class="alert alert-danger"><?= htmlspecialchars($flashError) ?></div>
       <?php endif; ?>
 
+      <?php
+        $expList = $expenses ?? [];
+        $totalExpAmt = array_sum(array_map(fn($e) => floatval($e['amount'] ?? 0), $expList));
+        $pendingExpList = array_filter($expList, fn($e) => strtolower($e['status'] ?? '') === 'pending');
+        $pendingExpAmt = array_sum(array_map(fn($e) => floatval($e['amount'] ?? 0), $pendingExpList));
+        $paidExpList = array_filter($expList, fn($e) => strtolower($e['status'] ?? 'paid') === 'paid');
+        $paidExpAmt = array_sum(array_map(fn($e) => floatval($e['amount'] ?? 0), $paidExpList));
+        $uniqueVendors = count(array_unique(array_filter(array_map(fn($e) => strtolower(trim($e['vendor_name'] ?? '')), $expList))));
+      ?>
       <div class="stats">
-        <div class="stat"><div class="label">Total Expenses</div><div class="val">₹ 1,84,200</div><div class="sub">this month</div></div>
-        <div class="stat warn"><div class="label">Pending Approval</div><div class="val">₹ 32,500</div><div class="sub">4 bills waiting</div></div>
-        <div class="stat"><div class="label">Approved & Paid</div><div class="val">₹ 1,51,700</div><div class="sub">14 bills cleared</div></div>
-        <div class="stat"><div class="label">Vendors On File</div><div class="val">27</div><div class="sub">active vendors</div></div>
+        <div class="stat"><div class="label">Total Expenses</div><div class="val">₹ <?= number_format($totalExpAmt, 0) ?></div><div class="sub"><?= count($expList) ?> entries</div></div>
+        <div class="stat warn"><div class="label">Pending Approval</div><div class="val">₹ <?= number_format($pendingExpAmt, 0) ?></div><div class="sub"><?= count($pendingExpList) ?> bills waiting</div></div>
+        <div class="stat"><div class="label">Approved & Paid</div><div class="val">₹ <?= number_format($paidExpAmt, 0) ?></div><div class="sub"><?= count($paidExpList) ?> bills cleared</div></div>
+        <div class="stat"><div class="label">Vendors On File</div><div class="val"><?= $uniqueVendors ?></div><div class="sub">active vendors</div></div>
       </div>
 
       <div class="controls">
@@ -68,21 +77,8 @@
             </div>
           <?php endforeach; ?>
         <?php else: ?>
-          <!-- Demo expenses if DB is fresh -->
-          <div class="lrow" style="grid-template-columns:90px 1.2fr 1.2fr 100px 110px 90px;">
-            <div class="date">14 Aug</div><div class="cat">Electricity<span class="sub">Common area · DHBVN</span></div>
-            <div class="vendor">DHBVN Ltd.</div><div class="bill">EL-0921</div>
-            <div class="amt">- ₹ 18,420.00</div><div style="display:flex; justify-content:center"><span class="status paid">Paid</span></div>
-          </div>
-          <div class="lrow" style="grid-template-columns:90px 1.2fr 1.2fr 100px 110px 90px;">
-            <div class="date">12 Aug</div><div class="cat">Housekeeping<span class="sub">Monthly contract</span></div>
-            <div class="vendor">CleanPro Services</div><div class="bill">HK-0442</div>
-            <div class="amt">- ₹ 42,000.00</div><div style="display:flex; justify-content:center"><span class="status paid">Paid</span></div>
-          </div>
-          <div class="lrow" style="grid-template-columns:90px 1.2fr 1.2fr 100px 110px 90px;">
-            <div class="date">10 Aug</div><div class="cat">Lift AMC<span class="sub">Quarterly service</span></div>
-            <div class="vendor">OTIS Elevators</div><div class="bill">AMC-118</div>
-            <div class="amt">- ₹ 27,850.00</div><div style="display:flex; justify-content:center"><span class="status paid">Paid</span></div>
+          <div style="padding:36px 20px; text-align:center; color:var(--text-muted);">
+            No expenses recorded yet. Click <b>＋ Add Expense</b> to record an expense.
           </div>
         <?php endif; ?>
       </div>

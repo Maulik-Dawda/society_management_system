@@ -192,20 +192,20 @@
                             <span style="color:var(--accent-blue);">₹</span>
                         </div>
                         <div class="stat-value" style="color:var(--accent-blue);">
-                            ₹ <?= number_format($society['bank_balance'] ?? 418200, 2) ?>
+                            ₹ <?= number_format($society['bank_balance'] ?? 0, 2) ?>
                         </div>
                         <div class="stat-sub">Bank Account Balance</div>
                     </div>
 
                     <div class="stat-card">
                         <div class="stat-label">
-                            <span>Monthly Maintenance</span>
-                            <span style="color:var(--accent-emerald);">📋</span>
+                            <span>Cash in Hand</span>
+                            <span style="color:var(--accent-emerald);">💵</span>
                         </div>
                         <div class="stat-value" style="color:var(--accent-emerald);">
-                            ₹ 3,500
+                            ₹ <?= number_format($society['cash_in_hand'] ?? 0, 2) ?>
                         </div>
-                        <div class="stat-sub">Per Flat / Month</div>
+                        <div class="stat-sub">Society Petty Cash</div>
                     </div>
 
                     <div class="stat-card">
@@ -214,20 +214,20 @@
                             <span style="color:var(--primary);">👥</span>
                         </div>
                         <div class="stat-value" style="color:var(--primary);">
-                            <?= htmlspecialchars($society['total_members'] ?? 84) ?>
+                            <?= htmlspecialchars($society['total_members'] ?? 0) ?>
                         </div>
-                        <div class="stat-sub">In <?= htmlspecialchars($society['total_flats'] ?? 84) ?> Units across <?= htmlspecialchars($society['total_wings'] ?? 4) ?> Wings</div>
+                        <div class="stat-sub">In <?= htmlspecialchars($society['total_flats'] ?? 0) ?> Units across <?= htmlspecialchars($society['total_wings'] ?? 0) ?> Wings</div>
                     </div>
 
                     <div class="stat-card warn">
                         <div class="stat-label">
-                            <span>Pending Dues</span>
-                            <span style="color:var(--accent-rose);">⚠</span>
+                            <span>Active Society</span>
+                            <span style="color:var(--accent-rose);">🏢</span>
                         </div>
-                        <div class="stat-value" style="color:var(--accent-rose);">
-                            ₹ 14,500
+                        <div class="stat-value" style="color:var(--accent-rose); font-size:20px;">
+                            <?= htmlspecialchars($society['registration_number'] ?? 'Registered') ?>
                         </div>
-                        <div class="stat-sub">3 Flats Overdue</div>
+                        <div class="stat-sub"><?= htmlspecialchars($society['name'] ?? '') ?></div>
                     </div>
                 </div>
 
@@ -348,34 +348,8 @@
                             <div style="text-align:right;">Amount</div>
                         </div>
 
-                        <div class="lrow" style="grid-template-columns: 120px 1.5fr 1.2fr 130px;">
-                            <div style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-muted);"><?= date('Y-m-d') ?></div>
-                            <div>
-                                <span class="flat" style="margin-right:6px;"><?= htmlspecialchars(Session::get('user_flat') ?? 'A-101') ?></span>
-                                <b><?= htmlspecialchars($user['name']) ?></b>
-                            </div>
-                            <div style="color:var(--text-soft); font-size:13px;">Maintenance Collection</div>
-                            <div style="text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--accent-emerald);">+ ₹ 3,500</div>
-                        </div>
-
-                        <div class="lrow" style="grid-template-columns: 120px 1.5fr 1.2fr 130px;">
-                            <div style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-muted);"><?= date('Y-m-d', strtotime('-2 days')) ?></div>
-                            <div>
-                                <span class="flat" style="margin-right:6px;">B-104</span>
-                                <span>Quarterly Maintenance Fee</span>
-                            </div>
-                            <div style="color:var(--text-soft); font-size:13px;">Quarterly Billing</div>
-                            <div style="text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--accent-emerald);">+ ₹ 3,500</div>
-                        </div>
-
-                        <div class="lrow" style="grid-template-columns: 120px 1.5fr 1.2fr 130px;">
-                            <div style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-muted);"><?= date('Y-m-d', strtotime('-4 days')) ?></div>
-                            <div>
-                                <span class="status-badge" style="background:var(--accent-rose-tint); color:var(--accent-rose); margin-right:6px;">Vendor</span>
-                                <span>Security Services Payroll</span>
-                            </div>
-                            <div style="color:var(--text-soft); font-size:13px;">Society Maintenance Expense</div>
-                            <div style="text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--accent-rose);">- ₹ 28,000</div>
+                        <div style="padding:28px 20px; text-align:center; color:var(--text-muted); font-size:13px;">
+                            Use <a href="/payments" style="color:var(--primary); font-weight:600;">Payments</a> or <a href="/expenses" style="color:var(--primary); font-weight:600;">Expenses</a> to view live ledger entries.
                         </div>
                     </div>
                 </div>
