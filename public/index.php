@@ -107,6 +107,9 @@ try {
 
     $app->get('/payments', ['FinanceController', 'payments']);
     $app->post('/payments/collect', ['FinanceController', 'collectPayment']);
+    $app->post('/payments/approve', ['FinanceController', 'approvePayment']);
+    $app->post('/payments/reject', ['FinanceController', 'rejectPayment']);
+    $app->get('/payments/proof', ['FinanceController', 'viewProof']);
     $app->get('/finance/payments', ['FinanceController', 'payments']);
 
     $app->get('/expenses', ['FinanceController', 'expenses']);

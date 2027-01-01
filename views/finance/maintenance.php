@@ -66,7 +66,11 @@
                 <span class="status <?= strtolower($b['status']) ?>"><?= htmlspecialchars($b['status']) ?></span>
               </div>
               <div style="text-align:center">
-                <button class="btn" style="padding:4px 10px; font-size:11px;" onclick="document.getElementById('collect').classList.add('open')">Collect</button>
+                <?php if (strtolower($b['status'] ?? '') !== 'paid'): ?>
+                  <button class="btn" style="padding:5px 12px; font-size:11.5px;" onclick="openPayMaintenanceModal('<?= intval($b['id']) ?>', '<?= htmlspecialchars($b['flat_number'], ENT_QUOTES) ?>', '<?= htmlspecialchars($b['amount'], ENT_QUOTES) ?>')">Pay Now</button>
+                <?php else: ?>
+                  <span style="font-size:11.5px; color:var(--primary); font-weight:600;">✓ Settled</span>
+                <?php endif; ?>
               </div>
             </div>
           <?php endforeach; ?>

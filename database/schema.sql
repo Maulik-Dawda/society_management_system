@@ -128,10 +128,12 @@ CREATE TABLE IF NOT EXISTS `maintenance_bills` (
     INDEX (`society_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Payments table
+-- Payments table (Supports Cash, Cheque, UPI & Bank Transfer with Chairman/Secretary/Treasurer Approval)
 CREATE TABLE IF NOT EXISTS `payments` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
     `society_id` INT NOT NULL DEFAULT 1,
+    `bill_id` INT NULL,
+    `user_id` INT NULL,
     `receipt_number` VARCHAR(50) NOT NULL UNIQUE,
     `flat_number` VARCHAR(20) NOT NULL,
     `owner_name` VARCHAR(100) NOT NULL,
@@ -139,9 +141,21 @@ CREATE TABLE IF NOT EXISTS `payments` (
     `payment_mode` VARCHAR(50) DEFAULT 'UPI',
     `payment_date` DATE NOT NULL,
     `reference_no` VARCHAR(100) NULL,
-    `status` ENUM('Paid', 'Pending', 'Failed') DEFAULT 'Paid',
+    `cheque_number` VARCHAR(50) NULL,
+    `cheque_bank` VARCHAR(100) NULL,
+    `upi_id` VARCHAR(100) NULL,
+    `proof_image_path` VARCHAR(255) NULL,
+    `notes` TEXT NULL,
+    `status` ENUM('Pending', 'Paid', 'Rejected', 'Failed') DEFAULT 'Pending',
+    `approved_by_user_id` INT NULL,
+    `approved_by_name` VARCHAR(100) NULL,
+    `approved_by_role` VARCHAR(80) NULL,
+    `approved_at` DATETIME NULL,
+    `rejection_reason` VARCHAR(255) NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX (`society_id`)
+    INDEX (`society_id`),
+    INDEX (`bill_id`),
+    INDEX (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Expenses table

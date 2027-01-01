@@ -195,6 +195,8 @@ class Database {
             "CREATE TABLE IF NOT EXISTS `payments` (
                 `id` INT AUTO_INCREMENT PRIMARY KEY,
                 `society_id` INT NOT NULL DEFAULT 1,
+                `bill_id` INT NULL,
+                `user_id` INT NULL,
                 `receipt_number` VARCHAR(50) NOT NULL UNIQUE,
                 `flat_number` VARCHAR(20) NOT NULL,
                 `owner_name` VARCHAR(100) NOT NULL,
@@ -202,9 +204,21 @@ class Database {
                 `payment_mode` VARCHAR(50) DEFAULT 'UPI',
                 `payment_date` DATE NOT NULL,
                 `reference_no` VARCHAR(100) NULL,
-                `status` ENUM('Paid', 'Pending', 'Failed') DEFAULT 'Paid',
+                `cheque_number` VARCHAR(50) NULL,
+                `cheque_bank` VARCHAR(100) NULL,
+                `upi_id` VARCHAR(100) NULL,
+                `proof_image_path` VARCHAR(255) NULL,
+                `notes` TEXT NULL,
+                `status` ENUM('Pending', 'Paid', 'Rejected', 'Failed') DEFAULT 'Pending',
+                `approved_by_user_id` INT NULL,
+                `approved_by_name` VARCHAR(100) NULL,
+                `approved_by_role` VARCHAR(80) NULL,
+                `approved_at` DATETIME NULL,
+                `rejection_reason` VARCHAR(255) NULL,
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                INDEX (`society_id`)
+                INDEX (`society_id`),
+                INDEX (`bill_id`),
+                INDEX (`status`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
 
             "CREATE TABLE IF NOT EXISTS `expenses` (
@@ -398,6 +412,47 @@ class Database {
             if (!$this->columnExists($pdo, 'notices', 'is_urgent')) {
                 $pdo->exec("ALTER TABLE `notices` ADD COLUMN `is_urgent` TINYINT(1) DEFAULT 0");
             }
+
+            // Check 'payments' table columns for Maintenance Payment Approval Workflow
+            if (!$this->columnExists($pdo, 'payments', 'bill_id')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `bill_id` INT NULL AFTER `society_id`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'user_id')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `user_id` INT NULL AFTER `bill_id`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'cheque_number')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `cheque_number` VARCHAR(50) NULL AFTER `reference_no`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'cheque_bank')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `cheque_bank` VARCHAR(100) NULL AFTER `cheque_number`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'upi_id')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `upi_id` VARCHAR(100) NULL AFTER `cheque_bank`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'proof_image_path')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `proof_image_path` VARCHAR(255) NULL AFTER `upi_id`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'notes')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `notes` TEXT NULL AFTER `proof_image_path`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'approved_by_user_id')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `approved_by_user_id` INT NULL AFTER `status`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'approved_by_name')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `approved_by_name` VARCHAR(100) NULL AFTER `approved_by_user_id`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'approved_by_role')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `approved_by_role` VARCHAR(80) NULL AFTER `approved_by_name`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'approved_at')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `approved_at` DATETIME NULL AFTER `approved_by_role`");
+            }
+            if (!$this->columnExists($pdo, 'payments', 'rejection_reason')) {
+                $pdo->exec("ALTER TABLE `payments` ADD COLUMN `rejection_reason` VARCHAR(255) NULL AFTER `approved_at`");
+            }
+            try {
+                $pdo->exec("ALTER TABLE `payments` MODIFY COLUMN `status` ENUM('Pending', 'Paid', 'Rejected', 'Failed') DEFAULT 'Pending'");
+            } catch (Exception $e) {}
             if (!$this->columnExists($pdo, 'notices', 'content')) {
                 $pdo->exec("ALTER TABLE `notices` ADD COLUMN `content` TEXT NULL");
             }

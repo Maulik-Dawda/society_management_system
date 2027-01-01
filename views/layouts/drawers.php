@@ -120,25 +120,148 @@
   </form>
 </div>
 
-<!-- Collect Payment Drawer -->
+<?php
+$paySocName = $society['name'] ?? (Session::get('active_society_name') ?? 'Meridian Heights CHS');
+$payBankName = $society['bank_name'] ?? '';
+$payAccNo = $society['account_number'] ?? '';
+$defaultFlat = Session::get('user_flat') ?? '';
+$defaultName = Session::get('user_name') ?? '';
+?>
+<!-- Maintenance Payment Drawer (Cash, Cheque, UPI QR, Bank Transfer) -->
 <div class="overlay" id="collect">
-  <form class="drawer" action="/payments/collect" method="POST">
+  <form class="drawer" id="collectPaymentForm" action="/payments/collect" method="POST" enctype="multipart/form-data" style="width:520px; max-width:96vw;">
     <button type="button" class="close-btn" onclick="document.getElementById('collect').classList.remove('open')">✕</button>
-    <h2>Collect payment</h2>
-    <div class="hint">Record a maintenance payment received.</div>
-    <div class="field"><label>Flat number *</label><input type="text" name="flat_number" placeholder="e.g. B-304" required></div>
-    <div class="field"><label>Owner / Resident Name</label><input type="text" name="owner_name" placeholder="Full name"></div>
+    <h2>Maintenance Payment</h2>
+    <div class="hint">Select a payment method (Cash, Cheque, UPI, or Bank Transfer). Payments are verified & approved by Chairman / Secretary / Treasurer.</div>
+
+    <input type="hidden" name="bill_id" id="payBillId" value="">
+    <input type="hidden" name="payment_mode" id="payModeInput" value="UPI">
+
     <div class="row2">
-      <div class="field"><label>Amount received (₹) *</label><input type="number" name="amount" placeholder="11500" required></div>
-      <div class="field"><label>Payment date</label><input type="date" name="payment_date" value="<?= date('Y-m-d') ?>"></div>
+      <div class="field">
+        <label>Flat Number *</label>
+        <input type="text" name="flat_number" id="payFlatNumber" value="<?= htmlspecialchars($defaultFlat) ?>" placeholder="e.g. A-101" oninput="updateUpiQr()" required>
+      </div>
+      <div class="field">
+        <label>Resident / Owner Name *</label>
+        <input type="text" name="owner_name" id="payOwnerName" value="<?= htmlspecialchars($defaultName) ?>" placeholder="Full name" required>
+      </div>
     </div>
+
+    <div class="row2">
+      <div class="field">
+        <label>Amount (₹) *</label>
+        <input type="number" name="amount" id="payAmount" step="0.01" min="1" placeholder="10000" oninput="updateUpiQr()" required>
+      </div>
+      <div class="field">
+        <label>Payment Date</label>
+        <input type="date" name="payment_date" value="<?= date('Y-m-d') ?>">
+      </div>
+    </div>
+
     <div class="field">
-      <label>Payment Mode</label>
-      <select name="payment_mode"><option value="UPI">UPI</option><option value="Bank transfer">Bank transfer</option><option value="Cash">Cash</option><option value="Cheque">Cheque</option></select>
+      <label>Select Payment Option *</label>
+      <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;" id="payModeButtons">
+        <button type="button" class="chip pay-mode-btn" data-mode="Cash" onclick="selectPayMode('Cash')" style="text-align:center; padding:9px 6px;">💵 Cash</button>
+        <button type="button" class="chip pay-mode-btn" data-mode="Cheque" onclick="selectPayMode('Cheque')" style="text-align:center; padding:9px 6px;">🧾 Cheque</button>
+        <button type="button" class="chip pay-mode-btn active" data-mode="UPI" onclick="selectPayMode('UPI')" style="text-align:center; padding:9px 6px;">📱 UPI QR</button>
+        <button type="button" class="chip pay-mode-btn" data-mode="Bank Transfer" onclick="selectPayMode('Bank Transfer')" style="text-align:center; padding:9px 6px;">🏦 Bank</button>
+      </div>
     </div>
-    <div class="field"><label>Reference / Transaction No.</label><input type="text" name="reference_no" placeholder="UPI Ref / Cheque No."></div>
-    <button type="submit" class="save-btn">Record Payment & Generate Receipt</button>
+
+    <!-- Option 1: Cash Details -->
+    <div id="payBoxCash" style="display:none; background:var(--primary-light); border:1px solid var(--primary-tint); border-radius:10px; padding:14px; margin-bottom:16px;">
+      <div style="font-size:13px; font-weight:700; color:var(--primary-dark); margin-bottom:4px;">💵 Cash Payment</div>
+      <div style="font-size:12px; color:var(--text-soft); line-height:1.5;">
+        Hand over the cash to the <b>Chairman, Secretary, or Treasurer</b>. Once submitted here, they will approve <b>"Cash Received"</b> in the software and your receipt will be issued.
+      </div>
+    </div>
+
+    <!-- Option 2: Cheque Details -->
+    <div id="payBoxCheque" style="display:none; background:var(--primary-light); border:1px solid var(--primary-tint); border-radius:10px; padding:14px; margin-bottom:16px;">
+      <div style="font-size:13px; font-weight:700; color:var(--primary-dark); margin-bottom:8px;">🧾 Cheque Details</div>
+      <div class="row2">
+        <div class="field" style="margin-bottom:8px;">
+          <label>Cheque Number *</label>
+          <input type="text" name="cheque_number" id="payChequeNumber" placeholder="6-digit Cheque No.">
+        </div>
+        <div class="field" style="margin-bottom:8px;">
+          <label>Cheque Bank Name</label>
+          <input type="text" name="cheque_bank" id="payChequeBank" placeholder="e.g. HDFC / SBI">
+        </div>
+      </div>
+      <div style="font-size:11.5px; color:var(--text-soft);">
+        Submit the cheque to the Chairman, Secretary, or Treasurer. Once the cheque clears, they will approve it.
+      </div>
+    </div>
+
+    <!-- Option 3: UPI QR Code -->
+    <div id="payBoxUpi" style="display:block; background:var(--primary-light); border:1px solid var(--primary-tint); border-radius:10px; padding:14px; margin-bottom:16px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+        <div style="font-size:13px; font-weight:700; color:var(--primary-dark);">📱 Scan & Pay via UPI</div>
+        <button type="button" class="rowbtn" onclick="navigator.clipboard && navigator.clipboard.writeText('maulikdawda1818@oksbi').then(()=>alert('UPI ID copied!'))">Copy UPI ID</button>
+      </div>
+      <div style="display:flex; align-items:center; gap:16px; background:#fff; padding:12px; border-radius:10px; border:1px solid var(--border); flex-wrap:wrap;">
+        <div id="upiQrBox" style="width:136px; height:136px; display:flex; align-items:center; justify-content:center; background:#fff; padding:6px; border:1px solid var(--border); border-radius:8px; flex-shrink:0;"></div>
+        <div style="flex:1; min-width:180px;">
+          <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:600;">Society UPI ID</div>
+          <div style="font-family:'IBM Plex Mono', monospace; font-size:13.5px; font-weight:700; color:var(--primary); margin:4px 0 8px;">maulikdawda1818@oksbi</div>
+          <div style="font-size:11.5px; color:var(--text-soft); line-height:1.45;">
+            1. Scan QR with GPay / PhonePe / Paytm.<br>
+            2. Upload the payment screenshot below.<br>
+            3. Chairman / Secretary / Treasurer will verify & approve.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Option 4: Bank Transfer Details -->
+    <div id="payBoxBank" style="display:none; background:var(--primary-light); border:1px solid var(--primary-tint); border-radius:10px; padding:14px; margin-bottom:16px;">
+      <div style="font-size:13px; font-weight:700; color:var(--primary-dark); margin-bottom:8px;">🏦 Society Bank Account Details</div>
+      <div style="background:#fff; padding:12px; border-radius:8px; border:1px solid var(--border); font-size:12.5px; line-height:1.7;">
+        <div><b>Account Name:</b> <?= htmlspecialchars($paySocName) ?></div>
+        <div><b>Bank Name:</b> <?= htmlspecialchars($payBankName ?: 'HDFC Bank Ltd. (Update in Society Registration)') ?></div>
+        <div><b>Account Number:</b> <code style="color:var(--primary); font-weight:700;"><?= htmlspecialchars($payAccNo ?: 'Please contact Treasurer / Admin') ?></code></div>
+      </div>
+      <div style="font-size:11.5px; color:var(--text-soft); margin-top:8px;">
+        After transferring via NEFT / IMPS / RTGS, upload the payment screenshot below for approval by Chairman / Secretary / Treasurer.
+      </div>
+    </div>
+
+    <!-- Proof Upload (Required for UPI & Bank Transfer) -->
+    <div class="field" id="payProofField">
+      <label id="payProofLabel">Upload Payment Screenshot / Photo * (.jpg, .png, .pdf)</label>
+      <input type="file" name="proof_image" id="payProofInput" accept="image/*,.pdf" required style="background:var(--bg-subtle); padding:10px; border:1.5px dashed var(--primary); border-radius:10px;">
+    </div>
+
+    <div class="row2">
+      <div class="field">
+        <label>UTR / Transaction Ref No.</label>
+        <input type="text" name="reference_no" id="payReferenceNo" placeholder="Optional UTR / Ref">
+      </div>
+      <div class="field">
+        <label>Notes</label>
+        <input type="text" name="notes" placeholder="e.g. Monthly maintenance">
+      </div>
+    </div>
+
+    <button type="submit" class="save-btn" id="paySubmitBtn">Submit Payment for Approval</button>
   </form>
+</div>
+
+<!-- Payment Proof Preview Modal -->
+<div class="modal-overlay" id="proofPreviewModal">
+  <div class="receipt" style="width:520px; max-width:95vw;">
+    <button type="button" class="rclose" onclick="document.getElementById('proofPreviewModal').classList.remove('open')">✕</button>
+    <div class="rhead">
+      <h3 style="margin-bottom:4px;">Payment Proof</h3>
+      <div style="font-size:12px; color:var(--text-muted);" id="proofPreviewMeta"></div>
+    </div>
+    <div id="proofPreviewBody" style="text-align:center; margin:14px 0; max-height:60vh; overflow:auto;"></div>
+    <div style="text-align:center;">
+      <a id="proofDownloadLink" href="#" target="_blank" class="btn" style="padding:8px 16px; font-size:12.5px;">Open Full Size</a>
+    </div>
+  </div>
 </div>
 
 <!-- Add Expense Drawer -->
@@ -769,4 +892,102 @@ function submitExcelImport(event, type) {
     });
   });
 })();
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+let upiQrInstance = null;
+
+function selectPayMode(mode) {
+  const input = document.getElementById('payModeInput');
+  if (input) input.value = mode;
+
+  document.querySelectorAll('.pay-mode-btn').forEach(btn => {
+    if (btn.getAttribute('data-mode') === mode) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  });
+
+  const cashBox = document.getElementById('payBoxCash');
+  const chequeBox = document.getElementById('payBoxCheque');
+  const upiBox = document.getElementById('payBoxUpi');
+  const bankBox = document.getElementById('payBoxBank');
+  const proofField = document.getElementById('payProofField');
+  const proofInput = document.getElementById('payProofInput');
+  const chequeNo = document.getElementById('payChequeNumber');
+
+  if (cashBox) cashBox.style.display = (mode === 'Cash') ? 'block' : 'none';
+  if (chequeBox) chequeBox.style.display = (mode === 'Cheque') ? 'block' : 'none';
+  if (upiBox) upiBox.style.display = (mode === 'UPI') ? 'block' : 'none';
+  if (bankBox) bankBox.style.display = (mode === 'Bank Transfer') ? 'block' : 'none';
+
+  const requiresProof = (mode === 'UPI' || mode === 'Bank Transfer');
+  if (proofField) proofField.style.display = requiresProof ? 'block' : 'none';
+  if (proofInput) proofInput.required = requiresProof;
+  if (chequeNo) chequeNo.required = (mode === 'Cheque');
+
+  if (mode === 'UPI') {
+    updateUpiQr();
+  }
+}
+
+function updateUpiQr() {
+  const qrBox = document.getElementById('upiQrBox');
+  if (!qrBox) return;
+
+  const flat = (document.getElementById('payFlatNumber')?.value || 'Flat').trim();
+  const amtVal = parseFloat(document.getElementById('payAmount')?.value || '0');
+  const socName = <?= json_encode($paySocName ?? 'Society Maintenance') ?>;
+  let upiUri = `upi://pay?pa=maulikdawda1818@oksbi&pn=${encodeURIComponent(socName)}&cu=INR&tn=${encodeURIComponent('Maintenance-' + flat)}`;
+  if (!isNaN(amtVal) && amtVal > 0) {
+    upiUri += `&am=${amtVal.toFixed(2)}`;
+  }
+
+  qrBox.innerHTML = '';
+  if (typeof QRCode !== 'undefined') {
+    upiQrInstance = new QRCode(qrBox, {
+      text: upiUri,
+      width: 122,
+      height: 122,
+      colorDark: '#4C1D95',
+      colorLight: '#FFFFFF',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } else {
+    const img = document.createElement('img');
+    img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=122x122&data=' + encodeURIComponent(upiUri);
+    img.alt = 'UPI QR Code';
+    img.width = 122;
+    img.height = 122;
+    qrBox.appendChild(img);
+  }
+}
+
+function openPayMaintenanceModal(billId = '', flatNo = '', amount = '') {
+  const billInp = document.getElementById('payBillId');
+  const flatInp = document.getElementById('payFlatNumber');
+  const amtInp = document.getElementById('payAmount');
+
+  if (billInp) billInp.value = billId || '';
+  if (flatInp && flatNo) flatInp.value = flatNo;
+  if (amtInp && amount) amtInp.value = amount;
+
+  selectPayMode('UPI');
+  const modal = document.getElementById('collect');
+  if (modal) modal.classList.add('open');
+}
+
+function viewPaymentProof(paymentId, receiptNo, mode) {
+  const url = '/payments/proof?id=' + paymentId;
+  document.getElementById('proofPreviewMeta').textContent = 'Receipt: ' + receiptNo + ' · Mode: ' + mode;
+  document.getElementById('proofDownloadLink').href = url;
+  document.getElementById('proofPreviewBody').innerHTML = `<img src="${url}" alt="Payment Proof" style="max-width:100%; border-radius:10px; border:1px solid var(--border);" onerror="this.outerHTML='<iframe src=\\'${url}\\' style=\\'width:100%; height:360px; border:none;\\'></iframe>'">`;
+  document.getElementById('proofPreviewModal').classList.add('open');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  selectPayMode('UPI');
+});
 </script>

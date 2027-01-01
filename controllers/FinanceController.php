@@ -53,51 +53,195 @@ class FinanceController extends Controller {
     }
 
     public function maintenance() {
-        $this->enforceRegistration();
-        $bills = $this->billModel->getAll();
-        $this->view('finance/maintenance', ['bills' => $bills]);
+        $societyId = $this->getActiveSocietyId();
+        $bills = $this->billModel->getAll($societyId);
+        $society = $this->societyModel->findById($societyId);
+        $this->view('finance/maintenance', [
+            'bills' => $bills,
+            'society' => $society,
+            'canApprovePayment' => $this->isVoucherAuthorized()
+        ]);
     }
 
     public function generateBills() {
-        $this->enforceRegistration();
+        $societyId = $this->getActiveSocietyId();
         $cycle = $_POST['billing_cycle'] ?? date('Y-m');
         $basis = $_POST['charge_basis'] ?? 'Fixed';
         $amount = floatval($_POST['amount'] ?? 10000);
         $dueDate = $_POST['due_date'] ?? date('Y-m-10');
         $lateFeeRule = $_POST['late_fee_rule'] ?? '₹200 flat + 1.5% monthly';
 
-        $count = $this->billModel->createBatch($cycle, $basis, $amount, $dueDate, $lateFeeRule);
+        $count = $this->billModel->createBatch($cycle, $basis, $amount, $dueDate, $lateFeeRule, $societyId);
         Session::setFlash('success', "Generated maintenance bills for {$count} flats for billing cycle {$cycle}!");
         $this->redirect('/maintenance');
     }
 
     public function payments() {
-        $this->enforceRegistration();
-        $payments = $this->paymentModel->getAll();
-        $this->view('finance/payments', ['payments' => $payments]);
+        $societyId = $this->getActiveSocietyId();
+        $payments = $this->paymentModel->getAll($societyId);
+        $society = $this->societyModel->findById($societyId);
+        $this->view('finance/payments', [
+            'payments' => $payments,
+            'society' => $society,
+            'canApprovePayment' => $this->isVoucherAuthorized()
+        ]);
     }
 
     public function collectPayment() {
-        $this->enforceRegistration();
+        $societyId = $this->getActiveSocietyId();
         $flatNumber = trim($_POST['flat_number'] ?? '');
         $amount = floatval($_POST['amount'] ?? 0);
+        $paymentMode = trim($_POST['payment_mode'] ?? 'UPI');
+        $redirectTarget = !empty($_POST['redirect_to']) ? $_POST['redirect_to'] : '/payments';
+
+        // Normalize payment mode
+        $modeMap = [
+            'cash' => 'Cash',
+            'cheque' => 'Cheque',
+            'upi' => 'UPI',
+            'bank transfer' => 'Bank Transfer',
+            'bank_transfer' => 'Bank Transfer'
+        ];
+        $paymentMode = $modeMap[strtolower($paymentMode)] ?? 'UPI';
 
         if (empty($flatNumber) || $amount <= 0) {
             Session::setFlash('error', "Flat Number and a valid payment Amount are required.");
-            $this->redirect('/payments');
+            $this->redirect($redirectTarget);
+        }
+
+        $chequeNumber = trim($_POST['cheque_number'] ?? $_POST['reference_no'] ?? '');
+        if ($paymentMode === 'Cheque' && empty($chequeNumber)) {
+            Session::setFlash('error', "Cheque Number is required for Cheque payments.");
+            $this->redirect($redirectTarget);
+        }
+
+        // Handle proof photo upload (Required for UPI and Bank Transfer)
+        $proofPath = null;
+        if (isset($_FILES['proof_image']) && $_FILES['proof_image']['error'] === UPLOAD_ERR_OK) {
+            $file = $_FILES['proof_image'];
+            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+            if (!in_array($ext, $allowed)) {
+                Session::setFlash('error', "Payment proof must be an image (JPG, PNG, WEBP) or PDF.");
+                $this->redirect($redirectTarget);
+            }
+            $uploadDir = __DIR__ . '/../public/uploads/payments';
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            $safeName = 'proof_' . $societyId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            if (move_uploaded_file($file['tmp_name'], $uploadDir . '/' . $safeName)) {
+                $proofPath = 'uploads/payments/' . $safeName;
+            }
+        }
+
+        if (in_array($paymentMode, ['UPI', 'Bank Transfer']) && empty($proofPath)) {
+            Session::setFlash('error', "Please upload the payment screenshot / photo for {$paymentMode} payment.");
+            $this->redirect($redirectTarget);
         }
 
         $receiptNo = $this->paymentModel->create([
+            'society_id' => $societyId,
+            'bill_id' => !empty($_POST['bill_id']) ? intval($_POST['bill_id']) : null,
+            'user_id' => Session::get('user_id'),
             'flat_number' => $flatNumber,
-            'owner_name' => $_POST['owner_name'] ?? 'Resident',
+            'owner_name' => !empty($_POST['owner_name']) ? $_POST['owner_name'] : (Session::get('user_name') ?? 'Resident'),
             'amount' => $amount,
-            'payment_mode' => $_POST['payment_mode'] ?? 'UPI',
+            'payment_mode' => $paymentMode,
             'payment_date' => $_POST['payment_date'] ?? date('Y-m-d'),
-            'reference_no' => $_POST['reference_no'] ?? null
+            'reference_no' => $_POST['reference_no'] ?? ($paymentMode === 'Cheque' ? $chequeNumber : null),
+            'cheque_number' => ($paymentMode === 'Cheque') ? $chequeNumber : null,
+            'cheque_bank' => ($paymentMode === 'Cheque') ? ($_POST['cheque_bank'] ?? null) : null,
+            'upi_id' => ($paymentMode === 'UPI') ? 'maulikdawda1818@oksbi' : null,
+            'proof_image_path' => $proofPath,
+            'notes' => $_POST['notes'] ?? null,
+            'status' => 'Pending'
         ]);
 
-        Session::setFlash('success', "Payment of ₹" . number_format($amount, 2) . " recorded for {$flatNumber}. Receipt: {$receiptNo}");
+        $pendingMsg = ($paymentMode === 'Cheque')
+            ? "Cheque payment submitted (Ref: {$receiptNo}). Pending clearance & approval by Chairman/Secretary/Treasurer."
+            : (($paymentMode === 'Cash')
+                ? "Cash payment submitted (Ref: {$receiptNo}). Pending receipt approval by Chairman/Secretary/Treasurer."
+                : "{$paymentMode} payment & proof submitted (Ref: {$receiptNo}). Pending verification by Chairman/Secretary/Treasurer.");
+
+        Session::setFlash('success', $pendingMsg);
         $this->redirect('/payments');
+    }
+
+    public function approvePayment() {
+        if (!$this->isVoucherAuthorized()) {
+            Session::setFlash('error', "Permission Denied: Only Chairman, Secretary, Treasurer, or Admin can approve payments.");
+            $this->redirect('/payments');
+        }
+
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_POST['id'] ?? 0);
+        if ($id > 0) {
+            $approver = [
+                'user_id' => Session::get('user_id'),
+                'name' => Session::get('user_name') ?? 'Authority',
+                'role' => !empty(Session::get('is_admin')) ? 'System Admin' : (Session::get('user_role') ?? 'Secretary')
+            ];
+            if ($this->paymentModel->approve($id, $societyId, $approver)) {
+                Session::setFlash('success', "Payment approved and marked as Paid! Linked maintenance bill updated.");
+            } else {
+                Session::setFlash('error', "Could not approve payment.");
+            }
+        }
+        $this->redirect('/payments');
+    }
+
+    public function rejectPayment() {
+        if (!$this->isVoucherAuthorized()) {
+            Session::setFlash('error', "Permission Denied: Only Chairman, Secretary, Treasurer, or Admin can reject payments.");
+            $this->redirect('/payments');
+        }
+
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_POST['id'] ?? 0);
+        $reason = trim($_POST['reason'] ?? '');
+        if ($id > 0) {
+            $approver = [
+                'user_id' => Session::get('user_id'),
+                'name' => Session::get('user_name') ?? 'Authority',
+                'role' => !empty(Session::get('is_admin')) ? 'System Admin' : (Session::get('user_role') ?? 'Secretary')
+            ];
+            $this->paymentModel->reject($id, $societyId, $approver, $reason);
+            Session::setFlash('success', "Payment marked as Rejected.");
+        }
+        $this->redirect('/payments');
+    }
+
+    public function viewProof() {
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_GET['id'] ?? 0);
+        $payment = $this->paymentModel->findById($id, $societyId);
+
+        if (!$payment || empty($payment['proof_image_path'])) {
+            http_response_code(404);
+            echo "Payment proof not found.";
+            exit();
+        }
+
+        $fullPath = __DIR__ . '/../public/' . ltrim($payment['proof_image_path'], '/');
+        if (!file_exists($fullPath)) {
+            http_response_code(404);
+            echo "Proof file missing from server.";
+            exit();
+        }
+
+        $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+        $mimeMap = [
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'pdf' => 'application/pdf'
+        ];
+        header('Content-Type: ' . ($mimeMap[$ext] ?? 'application/octet-stream'));
+        header('Content-Length: ' . filesize($fullPath));
+        readfile($fullPath);
+        exit();
     }
 
     public function expenses() {
