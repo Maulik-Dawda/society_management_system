@@ -185,7 +185,7 @@ $userInitials = strtoupper(substr($userName, 0, 2));
     <?php endif; ?>
   </div>
 </aside>
-<script>
+<script data-global-script="1">
 function toggleMobileSidebar(forceState) {
   const sb = document.getElementById('appSidebar');
   const bd = document.getElementById('sidebarBackdrop');

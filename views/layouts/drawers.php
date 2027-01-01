@@ -422,7 +422,7 @@ $defaultName = Session::get('user_name') ?? '';
   </div>
 </div>
 
-<script>
+<script data-global-script="1">
 let currentProfileMemberId = 0;
 let currentProfileRole = 'Resident';
 
@@ -577,8 +577,8 @@ function openAssignModal(memberId, role) {
   </form>
 </div>
 
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-<script>
+<script data-global-script="1" src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script data-global-script="1">
 function downloadDemoSheet(type) {
   if (typeof XLSX === 'undefined') {
     window.location.href = (type === 'society') ? '/societies/demo-sheet' : '/members/demo-sheet';
@@ -898,19 +898,23 @@ function submitExcelImport(event, type) {
     });
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
+  window.initListPagination = function() {
     document.querySelectorAll('.ledger:not([data-no-paginate])').forEach(el => {
       initContainer(el, '.lrow:not(.head)');
     });
     document.querySelectorAll('.noticegrid:not([data-no-paginate])').forEach(el => {
       initContainer(el, '.notice');
     });
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    window.initListPagination();
   });
 })();
 </script>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script>
+<script data-global-script="1" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script data-global-script="1">
 let upiQrInstance = null;
 
 function selectPayMode(mode) {
@@ -1005,4 +1009,130 @@ function viewPaymentProof(paymentId, receiptNo, mode) {
 document.addEventListener('DOMContentLoaded', () => {
   selectPayMode('UPI');
 });
+
+/* ==================== AJAX SPA NAVIGATION (NO BACK-HISTORY CLUTTER) ==================== */
+(function() {
+  const EXCLUDED_PATHS = [
+    '/logout', '/login', '/register', '/select-society', '/select-active-society',
+    '/reports/tally-export', '/notices/pdf', '/vouchers/bill', '/payments/proof',
+    '/societies/demo-sheet', '/members/demo-sheet'
+  ];
+
+  function shouldInterceptLink(a) {
+    if (!a || !a.getAttribute) return false;
+    if (a.target === '_blank' || a.hasAttribute('download')) return false;
+    const rawHref = a.getAttribute('href') || '';
+    if (!rawHref.startsWith('/') || rawHref.startsWith('//')) return false;
+    const path = rawHref.split('?')[0].split('#')[0];
+    if (EXCLUDED_PATHS.some(p => path === p || path.startsWith('/uploads/'))) return false;
+    return true;
+  }
+
+  function updateSidebarActive(urlPath) {
+    const cleanPath = urlPath.split('?')[0].split('#')[0];
+    document.querySelectorAll('.sidebar .navitem').forEach(item => {
+      const href = (item.getAttribute('href') || '').split('?')[0];
+      if (href === cleanPath || (cleanPath === '/parking' && href === '/vehicles')) {
+        item.classList.add('active');
+      } else {
+        item.classList.remove('active');
+      }
+    });
+  }
+
+  async function loadPageAjax(url) {
+    const mainEl = document.querySelector('.main');
+    if (!mainEl) {
+      window.location.href = url;
+      return;
+    }
+
+    mainEl.style.opacity = '0.6';
+    mainEl.style.transition = 'opacity 0.12s ease';
+
+    try {
+      const res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      });
+
+      if (!res.ok) {
+        window.location.href = url;
+        return;
+      }
+
+      const finalUrl = res.url || url;
+      const finalPath = new URL(finalUrl, window.location.origin).pathname;
+      if (finalPath === '/login' || finalPath === '/select-society') {
+        window.location.href = finalUrl;
+        return;
+      }
+
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const newMain = doc.querySelector('.main');
+      if (!newMain) {
+        window.location.href = finalUrl;
+        return;
+      }
+
+      // Close any open drawers/modals & mobile sidebar
+      document.querySelectorAll('.overlay.open, .modal-overlay.open').forEach(m => m.classList.remove('open'));
+      if (typeof toggleMobileSidebar === 'function') toggleMobileSidebar(false);
+
+      // Replace main content & title
+      mainEl.innerHTML = newMain.innerHTML;
+      if (doc.title) document.title = doc.title;
+
+      // Replace URL without pushing extra back-history entries
+      history.replaceState({ ajaxUrl: finalUrl }, '', finalUrl);
+      updateSidebarActive(finalPath);
+
+      // Load external scripts not yet loaded (e.g. pdf-lib / pdf.js on /vouchers)
+      const headScripts = Array.from(doc.querySelectorAll('head script[src]'));
+      for (const s of headScripts) {
+        const src = s.getAttribute('src');
+        if (src && !document.querySelector(`script[src="${src}"]`)) {
+          await new Promise(resolve => {
+            const ns = document.createElement('script');
+            ns.src = src;
+            ns.onload = resolve;
+            ns.onerror = resolve;
+            document.head.appendChild(ns);
+          });
+        }
+      }
+
+      // Execute page-specific inline scripts
+      doc.querySelectorAll('body script:not([data-global-script="1"]):not([src])').forEach(s => {
+        const code = s.textContent || '';
+        if (code.trim()) {
+          const ns = document.createElement('script');
+          ns.textContent = code;
+          document.body.appendChild(ns);
+          ns.remove();
+        }
+      });
+
+      // Re-initialize pagination & directory toolbars for newly loaded lists
+      if (typeof window.initListPagination === 'function') {
+        window.initListPagination();
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      window.location.href = url;
+    } finally {
+      mainEl.style.opacity = '1';
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a');
+    if (!link || !shouldInterceptLink(link)) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    loadPageAjax(link.getAttribute('href'));
+  });
+})();
 </script>
