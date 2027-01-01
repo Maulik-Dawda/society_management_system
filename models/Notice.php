@@ -22,22 +22,37 @@ class Notice extends Model {
         }
     }
 
+    public function findById($id, $societyId = null) {
+        if ($societyId !== null) {
+            $stmt = $this->db->prepare("SELECT * FROM notices WHERE id = :id AND society_id = :society_id LIMIT 1");
+            $stmt->execute([':id' => $id, ':society_id' => $societyId]);
+        } else {
+            $stmt = $this->db->prepare("SELECT * FROM notices WHERE id = :id LIMIT 1");
+            $stmt->execute([':id' => $id]);
+        }
+        return $stmt->fetch();
+    }
+
     public function create($data) {
         $stmt = $this->db->prepare("INSERT INTO notices (
-            society_id, created_by_user_id, notice_date, title, category, is_urgent, content
+            society_id, created_by_user_id, notice_date, title, category, is_urgent, content, pdf_path, pdf_name
         ) VALUES (
-            :society_id, :user_id, :notice_date, :title, :category, :is_urgent, :content
+            :society_id, :user_id, :notice_date, :title, :category, :is_urgent, :content, :pdf_path, :pdf_name
         )");
 
-        return $stmt->execute([
+        $ok = $stmt->execute([
             ':society_id' => $data['society_id'] ?? 1,
             ':user_id' => $data['created_by_user_id'] ?? null,
             ':notice_date' => $data['notice_date'] ?? date('Y-m-d'),
             ':title' => $data['title'],
             ':category' => $data['category'] ?? 'General',
             ':is_urgent' => !empty($data['is_urgent']) ? 1 : 0,
-            ':content' => $data['content']
+            ':content' => $data['content'] ?? '',
+            ':pdf_path' => $data['pdf_path'] ?? null,
+            ':pdf_name' => $data['pdf_name'] ?? null
         ]);
+
+        return $ok ? $this->db->lastInsertId() : false;
     }
 
     public function delete($id) {

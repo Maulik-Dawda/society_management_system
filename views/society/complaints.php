@@ -112,6 +112,16 @@
                 </div>
                 <div style="font-size:12.5px; color:var(--text-soft); line-height:1.4;">
                   <?= htmlspecialchars($comp['description'] ?? '') ?>
+                  <?php
+                    $compImgs = json_decode($comp['images_json'] ?? '[]', true);
+                    if (!empty($compImgs) && is_array($compImgs)):
+                  ?>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                      <?php foreach ($compImgs as $imgIdx => $imgPath): ?>
+                        <a href="/<?= htmlspecialchars(ltrim($imgPath, '/')) ?>" target="_blank" class="rowbtn" style="font-size:10.5px; padding:3px 8px;">🖼 Photo <?= $imgIdx + 1 ?></a>
+                      <?php endforeach; ?>
+                    </div>
+                  <?php endif; ?>
                 </div>
                 <div style="text-align:center; font-size:12px; color:var(--text-muted); font-weight:500;">
                   <?= htmlspecialchars($comp['category'] ?? 'General') ?>

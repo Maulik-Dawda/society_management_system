@@ -296,10 +296,10 @@ $defaultName = Session::get('user_name') ?? '';
 
 <!-- Post Notice Modal -->
 <div class="overlay" id="postNoticeModal">
-  <form class="drawer" action="/notices/add" method="POST">
+  <form class="drawer" action="/notices/add" method="POST" enctype="multipart/form-data">
     <button type="button" class="close-btn" onclick="document.getElementById('postNoticeModal').classList.remove('open')">✕</button>
     <h2>Post Notice</h2>
-    <div class="hint">Publish a notice for all society members.</div>
+    <div class="hint">Publish a notice or circular PDF for all society members.</div>
     <div class="field"><label>Notice Date *</label><input type="date" name="notice_date" value="<?= date('Y-m-d') ?>" required></div>
     <div class="field"><label>Title *</label><input type="text" name="title" placeholder="Notice subject" required></div>
     <div class="field">
@@ -309,7 +309,11 @@ $defaultName = Session::get('user_name') ?? '';
     <div class="field">
       <label><input type="checkbox" name="is_urgent" value="1"> ⚠️ Mark as URGENT Notice</label>
     </div>
-    <div class="field"><label>Content *</label><textarea name="content" rows="4" placeholder="Enter notice announcement text..." required></textarea></div>
+    <div class="field"><label>Content</label><textarea name="content" rows="3" placeholder="Enter notice announcement text..."></textarea></div>
+    <div class="field">
+      <label>Attach Notice PDF (Optional, .pdf)</label>
+      <input type="file" name="notice_pdf" accept="application/pdf,.pdf" style="background:var(--bg-subtle); padding:10px; border:1.5px dashed var(--primary); border-radius:10px;">
+    </div>
     <button type="submit" class="save-btn">Publish Notice</button>
   </form>
 </div>
@@ -351,10 +355,10 @@ $defaultName = Session::get('user_name') ?? '';
 
 <!-- File Complaint Modal -->
 <div class="overlay" id="fileComplaintModal">
-  <form class="drawer" action="/complaints/add" method="POST">
+  <form class="drawer" action="/complaints/add" method="POST" enctype="multipart/form-data">
     <button type="button" class="close-btn" onclick="document.getElementById('fileComplaintModal').classList.remove('open')">✕</button>
     <h2>Lodge Complaint</h2>
-    <div class="hint">Register a maintenance issue or grievance for committee review.</div>
+    <div class="hint">Register a maintenance issue or grievance with optional photos.</div>
     <div class="field"><label>Subject / Issue Title *</label><input type="text" name="title" placeholder="e.g. Water Leakage in Main Pipe" required></div>
     <div class="field">
       <label>Category</label>
@@ -368,6 +372,10 @@ $defaultName = Session::get('user_name') ?? '';
       </select>
     </div>
     <div class="field"><label>Description *</label><textarea name="description" rows="4" placeholder="Describe the issue in detail..." required></textarea></div>
+    <div class="field">
+      <label>Attach Photos (Optional — select 1 or more images)</label>
+      <input type="file" name="images[]" accept="image/*" multiple style="background:var(--bg-subtle); padding:10px; border:1.5px dashed var(--primary); border-radius:10px;">
+    </div>
     <button type="submit" class="save-btn">Lodge Complaint</button>
   </form>
 </div>

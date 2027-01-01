@@ -24,11 +24,22 @@ class Complaint extends Model {
         return $stmt->fetchAll();
     }
 
+    public function findById($id, $societyId = null) {
+        if ($societyId !== null) {
+            $stmt = $this->db->prepare("SELECT c.*, m.owner_name, m.owner_phone FROM complaints c LEFT JOIN members m ON c.member_id = m.id WHERE c.id = :id AND c.society_id = :society_id LIMIT 1");
+            $stmt->execute([':id' => $id, ':society_id' => $societyId]);
+        } else {
+            $stmt = $this->db->prepare("SELECT c.*, m.owner_name, m.owner_phone FROM complaints c LEFT JOIN members m ON c.member_id = m.id WHERE c.id = :id LIMIT 1");
+            $stmt->execute([':id' => $id]);
+        }
+        return $stmt->fetch();
+    }
+
     public function create($data) {
         $stmt = $this->db->prepare("INSERT INTO complaints (
-            society_id, member_id, flat_number, title, category, description, status
+            society_id, member_id, flat_number, title, category, description, images_json, status
         ) VALUES (
-            :society_id, :member_id, :flat_number, :title, :category, :description, 'Open'
+            :society_id, :member_id, :flat_number, :title, :category, :description, :images_json, 'Open'
         )");
 
         $stmt->execute([
@@ -37,7 +48,8 @@ class Complaint extends Model {
             ':flat_number' => $data['flat_number'] ?? 'N/A',
             ':title' => $data['title'] ?? 'Complaint',
             ':category' => $data['category'] ?? 'General',
-            ':description' => $data['description'] ?? ''
+            ':description' => $data['description'] ?? '',
+            ':images_json' => $data['images_json'] ?? null
         ]);
 
         return $this->db->lastInsertId();

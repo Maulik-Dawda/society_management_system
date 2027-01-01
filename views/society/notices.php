@@ -26,8 +26,13 @@
         </div>
         <div class="topbar-right">
           <?php 
-          $isChairman = (isset($userRole) && strpos($userRole, 'Chairman') !== false) || (isset($_SESSION['user_role']) && strpos($_SESSION['user_role'], 'Chairman') !== false);
-          if ($isChairman): ?>
+          $roleLower = strtolower($userRole ?? ($_SESSION['user_role'] ?? 'Resident'));
+          $isAuthority = !empty($isAdmin) || !empty($_SESSION['is_admin']) || (
+              strpos($roleLower, 'chairman') !== false ||
+              strpos($roleLower, 'secretary') !== false ||
+              strpos($roleLower, 'treasurer') !== false
+          );
+          if ($isAuthority): ?>
             <button class="btn btn-primary" onclick="document.getElementById('postNoticeModal').classList.add('open')">＋ Post Official Notice</button>
           <?php endif; ?>
         </div>
@@ -53,10 +58,10 @@
           <div class="chip">Events</div>
         </div>
         
-        <?php if ($isChairman): ?>
-          <button class="btn btn-primary" onclick="document.getElementById('postNoticeModal').classList.add('open')">＋ Post Notice (Chairman)</button>
+        <?php if (!empty($isAuthority)): ?>
+          <button class="btn btn-primary" onclick="document.getElementById('postNoticeModal').classList.add('open')">＋ Post Notice / Upload PDF</button>
         <?php else: ?>
-          <span style="font-size:12.5px; color:var(--text-muted); font-style:italic;">★ Official notices are published by the Society Chairman</span>
+          <span style="font-size:12.5px; color:var(--text-muted); font-style:italic;">★ Official notices are published by Chairman / Secretary / Treasurer</span>
         <?php endif; ?>
       </div>
 
@@ -67,6 +72,11 @@
               <div class="tag"><?= !empty($n['is_urgent']) ? '⚠️ URGENT · ' : '' ?><?= htmlspecialchars($n['category'] ?? 'General') ?></div>
               <h2><?= htmlspecialchars($n['title'] ?? 'Notice') ?></h2>
               <div class="body"><?= nl2br(htmlspecialchars($n['content'] ?? '')) ?></div>
+              <?php if (!empty($n['pdf_path'])): ?>
+                <div style="margin-top:10px;">
+                  <a href="/notices/pdf?id=<?= intval($n['id']) ?>" target="_blank" class="rowbtn" style="text-decoration:none;">📄 View / Download Notice PDF</a>
+                </div>
+              <?php endif; ?>
               <div class="foot">
                 <span>Posted on <?= (!empty($n['notice_date']) && strtotime($n['notice_date'])) ? date('d M Y', strtotime($n['notice_date'])) : date('d M Y') ?></span>
                 <span class="status-badge" style="background:var(--primary-light); color:var(--primary-dark);">Chairman Issued</span>

@@ -166,28 +166,80 @@ class SocietyController extends Controller {
     }
 
     public function addNotice() {
-        // Enforce CHAIRMAN ONLY rule
-        $userRole = Session::get('user_role') ?? 'Resident';
+        // Allow Chairman, Secretary, Treasurer, or System Admin
+        $userRole = strtolower(Session::get('user_role') ?? 'Resident');
+        $isAdmin = !empty(Session::get('is_admin'));
+        $isAuthority = $isAdmin || (
+            strpos($userRole, 'chairman') !== false ||
+            strpos($userRole, 'secretary') !== false ||
+            strpos($userRole, 'treasurer') !== false
+        );
 
-        if ($userRole !== 'Chairman') {
-            Session::setFlash('error', "Permission Denied: Notices can only be created by the Chairman of the society.");
+        if (!$isAuthority) {
+            Session::setFlash('error', "Permission Denied: Notices can only be created by Chairman, Secretary, Treasurer, or Admin.");
             $this->redirect('/notices');
         }
 
         $title = trim($_POST['title'] ?? '');
         $content = trim($_POST['content'] ?? '');
+        $societyId = $this->getActiveSocietyId();
 
-        if (empty($title) || empty($content)) {
-            Session::setFlash('error', "Title and Content are required for posting a notice.");
+        $pdfPath = null;
+        $pdfName = null;
+        if (isset($_FILES['notice_pdf']) && $_FILES['notice_pdf']['error'] === UPLOAD_ERR_OK) {
+            $file = $_FILES['notice_pdf'];
+            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            if ($ext !== 'pdf') {
+                Session::setFlash('error', "Only PDF files (.pdf) are allowed for notice attachments.");
+                $this->redirect('/notices');
+            }
+            $uploadDir = __DIR__ . '/../public/uploads/notices';
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            $safeName = 'notice_' . $societyId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.pdf';
+            if (move_uploaded_file($file['tmp_name'], $uploadDir . '/' . $safeName)) {
+                $pdfPath = 'uploads/notices/' . $safeName;
+                $pdfName = basename($file['name']);
+            }
+        }
+
+        if (empty($title) || (empty($content) && empty($pdfPath))) {
+            Session::setFlash('error', "Title and either Content or a Notice PDF are required.");
             $this->redirect('/notices');
         }
 
-        $_POST['society_id'] = $this->getActiveSocietyId();
+        $_POST['society_id'] = $societyId;
         $_POST['created_by_user_id'] = Session::get('user_id');
+        $_POST['content'] = $content ?: 'Please see attached Notice PDF.';
+        $_POST['pdf_path'] = $pdfPath;
+        $_POST['pdf_name'] = $pdfName;
 
         $this->noticeModel->create($_POST);
         Session::setFlash('success', "Notice '{$title}' posted successfully!");
         $this->redirect('/notices');
+    }
+
+    public function viewNoticePdf() {
+        $societyId = $this->getActiveSocietyId();
+        $id = intval($_GET['id'] ?? 0);
+        $notice = $this->noticeModel->findById($id, $societyId);
+        if (!$notice || empty($notice['pdf_path'])) {
+            http_response_code(404);
+            echo "Notice PDF not found.";
+            exit();
+        }
+        $fullPath = __DIR__ . '/../public/' . ltrim($notice['pdf_path'], '/');
+        if (!file_exists($fullPath)) {
+            http_response_code(404);
+            echo "Notice PDF file missing.";
+            exit();
+        }
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="' . basename($notice['pdf_name'] ?? 'notice.pdf') . '"');
+        header('Content-Length: ' . filesize($fullPath));
+        readfile($fullPath);
+        exit();
     }
 
     public function vehicles() {

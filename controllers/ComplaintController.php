@@ -45,13 +45,32 @@ class ComplaintController extends Controller {
             $this->redirect('/complaints');
         }
 
+        $uploadedImages = [];
+        if (!empty($_FILES['images']['name']) && is_array($_FILES['images']['name'])) {
+            $uploadDir = __DIR__ . '/../public/uploads/complaints';
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            $allowed = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+            foreach ($_FILES['images']['name'] as $idx => $origName) {
+                if (($_FILES['images']['error'][$idx] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) continue;
+                $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+                if (!in_array($ext, $allowed)) continue;
+                $safeName = 'cmp_' . $societyId . '_' . time() . '_' . $idx . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
+                if (move_uploaded_file($_FILES['images']['tmp_name'][$idx], $uploadDir . '/' . $safeName)) {
+                    $uploadedImages[] = 'uploads/complaints/' . $safeName;
+                }
+            }
+        }
+
         $this->complaintModel->create([
             'society_id' => $societyId,
             'member_id' => $memberId,
             'flat_number' => $flatNumber,
             'title' => $title,
             'category' => $_POST['category'] ?? 'General',
-            'description' => $description
+            'description' => $description,
+            'images_json' => !empty($uploadedImages) ? json_encode($uploadedImages) : null
         ]);
 
         Session::setFlash('success', "Complaint '{$title}' lodged successfully!");

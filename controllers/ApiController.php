@@ -1049,4 +1049,810 @@ class ApiController extends Controller {
         $complaintModel->updateStatus($id, $status);
         return $this->jsonResponse(['status' => 'success', 'message' => "Complaint status updated to '{$status}'"]);
     }
+
+    // ==================== WHATSAPP CHATBOT FULL WORKFLOW APIS ====================
+
+    private function getApiBaseUrl() {
+        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = $_SERVER['HTTP_HOST'] ?? 'chocolate-chimpanzee-235196.hostingersite.com';
+        return "{$protocol}://{$host}";
+    }
+
+    private function resolveUserContext($input) {
+        $userId = intval($input['user_id'] ?? $input['userid'] ?? $input['approver_user_id'] ?? 0);
+        $societyId = intval($input['society_id'] ?? $input['societyid'] ?? 1);
+        $flatNo = trim($input['flat_no'] ?? $input['flat_number'] ?? '');
+        $rawMobile = trim($input['mobile'] ?? $input['mobile_number'] ?? $input['phone_number'] ?? $input['phone'] ?? $input['approver_mobile'] ?? '');
+        $rawMobile = str_ireplace('whatsapp:', '', $rawMobile);
+        $cleanDigits = preg_replace('/[^0-9]/', '', $rawMobile);
+        $last10 = (strlen($cleanDigits) >= 10) ? substr($cleanDigits, -10) : $cleanDigits;
+
+        $userModel = new User();
+        $user = null;
+        if ($userId > 0) {
+            $user = $userModel->findById($userId);
+            if ($user && empty($last10)) {
+                $mDigits = preg_replace('/[^0-9]/', '', $user['mobile_number'] ?? '');
+                $last10 = (strlen($mDigits) >= 10) ? substr($mDigits, -10) : $mDigits;
+            }
+        }
+        if (!$user && !empty($last10)) {
+            $user = $userModel->findByMobile($last10);
+            if ($user) $userId = intval($user['id']);
+        }
+
+        $memberModel = new Member();
+        $member = null;
+        if (!empty($last10)) {
+            $member = $memberModel->getMemberByPhoneAndSociety($last10, $societyId);
+        }
+        if (!$member && $userId > 0) {
+            $stmt = $userModel->getDb()->prepare("SELECT * FROM members WHERE society_id = :soc AND user_id = :uid LIMIT 1");
+            $stmt->execute([':soc' => $societyId, ':uid' => $userId]);
+            $member = $stmt->fetch();
+        }
+
+        $role = trim($input['role'] ?? ($member['committee_role'] ?? 'Resident'));
+        if (empty($role)) $role = 'Resident';
+        $isAdmin = !empty($user['is_admin']);
+        $roleLower = strtolower($role);
+        $isAuthority = $isAdmin || (
+            strpos($roleLower, 'chairman') !== false ||
+            strpos($roleLower, 'secretary') !== false ||
+            strpos($roleLower, 'treasurer') !== false
+        );
+
+        return [
+            'user_id' => $userId,
+            'name' => $user['name'] ?? ($member['owner_name'] ?? 'Resident'),
+            'mobile' => $last10,
+            'is_admin' => $isAdmin,
+            'society_id' => $societyId,
+            'member_id' => $member['id'] ?? null,
+            'flat_number' => !empty($flatNo) ? $flatNo : ($member['flat_number'] ?? 'N/A'),
+            'role' => $role,
+            'is_authority' => $isAuthority
+        ];
+    }
+
+    private function saveUploadedProofOrMedia($fileKey, $subDir, $prefix, $allowedExts, $base64OrUrl = null) {
+        $uploadDir = __DIR__ . '/../public/uploads/' . $subDir;
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        if (isset($_FILES[$fileKey]) && $_FILES[$fileKey]['error'] === UPLOAD_ERR_OK) {
+            $origName = basename($_FILES[$fileKey]['name']);
+            $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+            if (!in_array($ext, $allowedExts)) {
+                return ['error' => 'Invalid file format. Allowed: ' . implode(', ', $allowedExts)];
+            }
+            $safeName = $prefix . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            if (move_uploaded_file($_FILES[$fileKey]['tmp_name'], $uploadDir . '/' . $safeName)) {
+                return ['path' => "uploads/{$subDir}/{$safeName}", 'name' => $origName];
+            }
+        }
+
+        if (!empty($base64OrUrl) && is_string($base64OrUrl)) {
+            if (preg_match('/^https?:\/\//i', $base64OrUrl)) {
+                return ['path' => $base64OrUrl, 'name' => basename(parse_url($base64OrUrl, PHP_URL_PATH) ?: 'attachment')];
+            }
+            if (preg_match('/^data:([a-zA-Z0-9\/+]+);base64,(.+)$/', $base64OrUrl, $m)) {
+                $mime = strtolower($m[1]);
+                $ext = ($mime === 'application/pdf') ? 'pdf' : (strpos($mime, 'png') !== false ? 'png' : 'jpg');
+                if (in_array($ext, $allowedExts)) {
+                    $bin = base64_decode($m[2]);
+                    if ($bin !== false) {
+                        $safeName = $prefix . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+                        file_put_contents($uploadDir . '/' . $safeName, $bin);
+                        return ['path' => "uploads/{$subDir}/{$safeName}", 'name' => $safeName];
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // 1. GET /api/v1/whatsapp/options?user_id=X&society_id=Y&role=Z
+    public function whatsappGetRoleOptions() {
+        $input = $this->getJsonInput();
+        $ctx = $this->resolveUserContext($input);
+        $baseUrl = $this->getApiBaseUrl();
+
+        $options = [
+            ['id' => 1, 'key' => 'register_complaint', 'option' => 'Register Complaint', 'api_url' => "{$baseUrl}/api/v1/whatsapp/complaints/register"],
+            ['id' => 2, 'key' => 'pay_maintenance', 'option' => 'Pay Maintenance', 'api_url' => "{$baseUrl}/api/v1/whatsapp/payments/options"],
+            ['id' => 3, 'key' => 'view_notices', 'option' => 'View Notices', 'api_url' => "{$baseUrl}/api/v1/whatsapp/notices/deliver?society_id={$ctx['society_id']}"]
+        ];
+
+        if ($ctx['is_authority']) {
+            $options[] = ['id' => 4, 'key' => 'upload_notice_pdf', 'option' => 'Upload Notice (PDF)', 'api_url' => "{$baseUrl}/api/v1/whatsapp/notices/upload"];
+            $options[] = ['id' => 5, 'key' => 'view_complaints', 'option' => 'View Complaints', 'api_url' => "{$baseUrl}/api/v1/complaints?society_id={$ctx['society_id']}"];
+            $options[] = ['id' => 6, 'key' => 'approve_payments', 'option' => 'View & Approve Payments', 'api_url' => "{$baseUrl}/api/v1/whatsapp/payments/transactions?society_id={$ctx['society_id']}&status=Pending"];
+        }
+
+        $msg = "👋 Hello *{$ctx['name']}* (Flat: *{$ctx['flat_number']}* | Role: *{$ctx['role']}*)\n\nPlease choose an option:\n";
+        foreach ($options as $opt) {
+            $msg .= "{$opt['id']}️⃣ {$opt['option']}\n";
+        }
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'user_id' => $ctx['user_id'],
+            'society_id' => $ctx['society_id'],
+            'flat_number' => $ctx['flat_number'],
+            'role' => $ctx['role'],
+            'is_authority' => $ctx['is_authority'],
+            'options' => $options,
+            'whatsapp_message' => $msg
+        ]);
+    }
+
+    // 2. POST /api/v1/whatsapp/notices/upload (Secretary / Chairman / Treasurer / Admin)
+    public function whatsappUploadNoticePdf() {
+        $input = $this->getJsonInput();
+        $ctx = $this->resolveUserContext($input);
+
+        if (!$ctx['is_authority']) {
+            return $this->jsonResponse([
+                'status' => 'error',
+                'message' => 'Permission Denied: Only Secretary, Chairman, Treasurer, or Admin can upload notices.'
+            ], 403);
+        }
+
+        $title = trim($input['title'] ?? 'Official Society Notice');
+        $content = trim($input['content'] ?? 'Please find the attached official society notice PDF.');
+        $category = trim($input['category'] ?? 'General');
+        $isUrgent = !empty($input['is_urgent']) ? 1 : 0;
+
+        $saved = $this->saveUploadedProofOrMedia(
+            'notice_pdf',
+            'notices',
+            'notice_' . $ctx['society_id'],
+            ['pdf'],
+            $input['pdf_url'] ?? $input['pdf_base64'] ?? null
+        );
+
+        if (isset($saved['error'])) {
+            return $this->jsonResponse(['status' => 'error', 'message' => $saved['error']], 400);
+        }
+        if (!$saved) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Please upload notice_pdf file (or pass pdf_url / pdf_base64).'], 400);
+        }
+
+        $noticeModel = new Notice();
+        $noticeId = $noticeModel->create([
+            'society_id' => $ctx['society_id'],
+            'created_by_user_id' => $ctx['user_id'] ?: null,
+            'notice_date' => $input['notice_date'] ?? date('Y-m-d'),
+            'title' => $title,
+            'category' => $category,
+            'is_urgent' => $isUrgent,
+            'content' => $content,
+            'pdf_path' => $saved['path'],
+            'pdf_name' => $saved['name']
+        ]);
+
+        $baseUrl = $this->getApiBaseUrl();
+        $pdfUrl = (strpos($saved['path'], 'http') === 0) ? $saved['path'] : "{$baseUrl}/" . ltrim($saved['path'], '/');
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'message' => 'Notice PDF uploaded and published successfully!',
+            'notice_id' => intval($noticeId),
+            'society_id' => $ctx['society_id'],
+            'title' => $title,
+            'pdf_url' => $pdfUrl,
+            'deliver_to_residents_url' => "{$baseUrl}/api/v1/whatsapp/notices/deliver?society_id={$ctx['society_id']}&notice_id={$noticeId}"
+        ], 201);
+    }
+
+    // 3. GET /api/v1/whatsapp/notices/deliver?society_id=X&notice_id=Y
+    public function whatsappDeliverNoticePdf() {
+        $societyId = intval($_GET['society_id'] ?? 1);
+        $noticeId = intval($_GET['notice_id'] ?? 0);
+        $noticeModel = new Notice();
+
+        $notice = null;
+        if ($noticeId > 0) {
+            $notice = $noticeModel->findById($noticeId, $societyId);
+        } else {
+            $all = $noticeModel->getAll($societyId);
+            if (!empty($all)) $notice = $all[0];
+        }
+
+        if (!$notice) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'No notice found for this society.'], 404);
+        }
+
+        $baseUrl = $this->getApiBaseUrl();
+        $pdfUrl = '';
+        if (!empty($notice['pdf_path'])) {
+            $pdfUrl = (strpos($notice['pdf_path'], 'http') === 0) ? $notice['pdf_path'] : "{$baseUrl}/" . ltrim($notice['pdf_path'], '/');
+        }
+
+        $memberModel = new Member();
+        $members = $memberModel->getAll($societyId);
+        $residents = [];
+        $seenPhones = [];
+        foreach ($members as $m) {
+            $phone = preg_replace('/[^0-9]/', '', $m['owner_phone'] ?? '');
+            if (strlen($phone) >= 10) {
+                $phone10 = substr($phone, -10);
+                if (!isset($seenPhones[$phone10])) {
+                    $seenPhones[$phone10] = true;
+                    $residents[] = [
+                        'member_id' => intval($m['id']),
+                        'name' => $m['owner_name'] ?? 'Resident',
+                        'flat_number' => $m['flat_number'] ?? '',
+                        'mobile_number' => $phone10
+                    ];
+                }
+            }
+        }
+
+        $waMsg = "📢 *Society Notice: {$notice['title']}*\n";
+        $waMsg .= "📅 Date: " . ($notice['notice_date'] ?? date('Y-m-d')) . "\n\n";
+        $waMsg .= ($notice['content'] ?? '') . "\n";
+        if ($pdfUrl) {
+            $waMsg .= "\n📄 *Notice PDF:* {$pdfUrl}";
+        }
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'society_id' => $societyId,
+            'notice' => [
+                'id' => intval($notice['id']),
+                'title' => $notice['title'],
+                'category' => $notice['category'] ?? 'General',
+                'notice_date' => $notice['notice_date'],
+                'content' => $notice['content'],
+                'pdf_url' => $pdfUrl
+            ],
+            'pdf_url' => $pdfUrl,
+            'residents_count' => count($residents),
+            'residents' => $residents,
+            'whatsapp_message' => $waMsg
+        ]);
+    }
+
+    // 4. POST /api/v1/whatsapp/complaints/register (Title, Description, Multiple Images)
+    public function whatsappRegisterComplaint() {
+        $input = $this->getJsonInput();
+        $ctx = $this->resolveUserContext($input);
+
+        $title = trim($input['title'] ?? $input['subject'] ?? '');
+        $description = trim($input['description'] ?? $input['details'] ?? '');
+        $category = trim($input['category'] ?? 'General');
+
+        if (empty($title) || empty($description)) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Title and Description are required.'], 400);
+        }
+
+        $savedImages = [];
+        $uploadDir = __DIR__ . '/../public/uploads/complaints';
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+        $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+
+        // A. Handle images[] array upload
+        if (!empty($_FILES['images']['name']) && is_array($_FILES['images']['name'])) {
+            foreach ($_FILES['images']['name'] as $idx => $origName) {
+                if (($_FILES['images']['error'][$idx] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) continue;
+                $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+                if (!in_array($ext, $allowedExts)) continue;
+                $safeName = 'cmp_' . $ctx['society_id'] . '_' . time() . '_' . $idx . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
+                if (move_uploaded_file($_FILES['images']['tmp_name'][$idx], $uploadDir . '/' . $safeName)) {
+                    $savedImages[] = 'uploads/complaints/' . $safeName;
+                }
+            }
+        }
+
+        // B. Handle single keys: image, image_1, image_2, image_3, image_4, image_5
+        foreach (['image', 'image_1', 'image_2', 'image_3', 'image_4', 'image_5'] as $key) {
+            if (isset($_FILES[$key]) && $_FILES[$key]['error'] === UPLOAD_ERR_OK) {
+                $res = $this->saveUploadedProofOrMedia($key, 'complaints', 'cmp_' . $ctx['society_id'], $allowedExts);
+                if ($res && !empty($res['path'])) $savedImages[] = $res['path'];
+            }
+        }
+
+        // C. Handle JSON image_urls or images array of URLs/base64
+        $urlInputs = $input['image_urls'] ?? $input['images'] ?? [];
+        if (is_string($urlInputs)) {
+            $decoded = json_decode($urlInputs, true);
+            $urlInputs = is_array($decoded) ? $decoded : array_filter(array_map('trim', explode(',', $urlInputs)));
+        }
+        if (is_array($urlInputs)) {
+            foreach ($urlInputs as $u) {
+                $res = $this->saveUploadedProofOrMedia('__none__', 'complaints', 'cmp_' . $ctx['society_id'], $allowedExts, $u);
+                if ($res && !empty($res['path'])) $savedImages[] = $res['path'];
+            }
+        }
+
+        $complaintModel = new Complaint();
+        $complaintId = $complaintModel->create([
+            'society_id' => $ctx['society_id'],
+            'member_id' => $ctx['member_id'] ?? 1,
+            'flat_number' => $ctx['flat_number'],
+            'title' => $title,
+            'category' => $category,
+            'description' => $description,
+            'images_json' => !empty($savedImages) ? json_encode($savedImages) : null
+        ]);
+
+        $baseUrl = $this->getApiBaseUrl();
+        $imageMaps = array_map(function($p) use ($baseUrl) {
+            $url = (strpos($p, 'http') === 0) ? $p : "{$baseUrl}/" . ltrim($p, '/');
+            return ['image_url' => $url];
+        }, $savedImages);
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'message' => 'Complaint registered successfully!',
+            'complaint_id' => intval($complaintId),
+            'flat_number' => $ctx['flat_number'],
+            'title' => $title,
+            'description' => $description,
+            'images_count' => count($imageMaps),
+            'images' => $imageMaps,
+            'send_to_authorities_url' => "{$baseUrl}/api/v1/whatsapp/complaints/send-to-authorities?society_id={$ctx['society_id']}&complaint_id={$complaintId}"
+        ], 201);
+    }
+
+    // 5. GET /api/v1/whatsapp/complaints/send-to-authorities?society_id=X&complaint_id=Y
+    public function whatsappSendComplaintToAuthorities() {
+        $societyId = intval($_GET['society_id'] ?? 1);
+        $complaintId = intval($_GET['complaint_id'] ?? 0);
+        $complaintModel = new Complaint();
+
+        $complaint = null;
+        if ($complaintId > 0) {
+            $complaint = $complaintModel->findById($complaintId, $societyId);
+        } else {
+            $all = $complaintModel->getAll($societyId);
+            if (!empty($all)) $complaint = $all[0];
+        }
+
+        if (!$complaint) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Complaint not found.'], 404);
+        }
+
+        $memberModel = new Member();
+        $committee = $memberModel->getCommitteeMembers($societyId);
+        $authorities = [];
+        foreach ($committee as $m) {
+            $r = strtolower($m['committee_role'] ?? '');
+            if (strpos($r, 'chairman') !== false || strpos($r, 'secretary') !== false || strpos($r, 'treasurer') !== false) {
+                $phone = preg_replace('/[^0-9]/', '', $m['owner_phone'] ?? '');
+                $authorities[] = [
+                    'member_id' => intval($m['id']),
+                    'name' => $m['owner_name'] ?? 'Committee',
+                    'role' => $m['committee_role'],
+                    'flat_number' => $m['flat_number'] ?? '',
+                    'mobile_number' => (strlen($phone) >= 10) ? substr($phone, -10) : $phone
+                ];
+            }
+        }
+
+        $baseUrl = $this->getApiBaseUrl();
+        $rawImgs = json_decode($complaint['images_json'] ?? '[]', true);
+        $imageMaps = [];
+        if (is_array($rawImgs)) {
+            foreach ($rawImgs as $p) {
+                $url = (strpos($p, 'http') === 0) ? $p : "{$baseUrl}/" . ltrim($p, '/');
+                $imageMaps[] = ['image_url' => $url];
+            }
+        }
+
+        $waMsg = "🛠️ *New Resident Complaint (#{$complaint['id']})*\n";
+        $waMsg .= "• 🏠 *Flat:* {$complaint['flat_number']}\n";
+        $waMsg .= "• 👤 *Resident:* " . ($complaint['owner_name'] ?? 'Resident') . "\n";
+        $waMsg .= "• 📌 *Title:* {$complaint['title']}\n";
+        $waMsg .= "• 📝 *Description:* {$complaint['description']}\n";
+        if (!empty($imageMaps)) {
+            $waMsg .= "• 🖼️ *Attached Photos:* " . count($imageMaps) . "\n";
+            foreach ($imageMaps as $idx => $im) {
+                $waMsg .= "   " . ($idx + 1) . ". {$im['image_url']}\n";
+            }
+        }
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'society_id' => $societyId,
+            'complaint' => [
+                'id' => intval($complaint['id']),
+                'flat_number' => $complaint['flat_number'],
+                'owner_name' => $complaint['owner_name'] ?? 'Resident',
+                'title' => $complaint['title'],
+                'category' => $complaint['category'] ?? 'General',
+                'description' => $complaint['description'],
+                'status' => $complaint['status'] ?? 'Open',
+                'images' => $imageMaps
+            ],
+            'authorities' => $authorities,
+            'whatsapp_message' => $waMsg
+        ]);
+    }
+
+    // 6. GET /api/v1/whatsapp/payments/options
+    public function whatsappPaymentOptions() {
+        $baseUrl = $this->getApiBaseUrl();
+        $options = [
+            ['id' => 1, 'option' => 'Cash', 'requires_api' => false, 'note' => 'Hand over cash to Chairman/Secretary/Treasurer; they will approve in software.'],
+            ['id' => 2, 'option' => 'Cheque', 'requires_api' => true, 'api_url' => "{$baseUrl}/api/v1/whatsapp/payments/cheque"],
+            ['id' => 3, 'option' => 'UPI', 'requires_api' => true, 'qr_api_url' => "{$baseUrl}/api/v1/whatsapp/payments/upi-qr", 'proof_api_url' => "{$baseUrl}/api/v1/whatsapp/payments/upi-proof"],
+            ['id' => 4, 'option' => 'Bank Transfer', 'requires_api' => true, 'bank_details_api_url' => "{$baseUrl}/api/v1/whatsapp/payments/bank-details", 'proof_api_url' => "{$baseUrl}/api/v1/whatsapp/payments/bank-proof"]
+        ];
+
+        $msg = "💳 *Choose Maintenance Payment Method:*\n\n";
+        $msg .= "1️⃣ Cash (Pay directly to Chairman/Secretary/Treasurer)\n";
+        $msg .= "2️⃣ Cheque (Submit Cheque No.)\n";
+        $msg .= "3️⃣ UPI (Scan QR & upload screenshot)\n";
+        $msg .= "4️⃣ Bank Transfer (Get bank details & upload screenshot)";
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'options' => $options,
+            'whatsapp_message' => $msg
+        ]);
+    }
+
+    // 7. POST /api/v1/whatsapp/payments/cheque
+    public function whatsappSubmitChequePayment() {
+        $input = $this->getJsonInput();
+        $ctx = $this->resolveUserContext($input);
+
+        $amount = floatval($input['amount'] ?? 0);
+        $chequeNumber = trim($input['cheque_number'] ?? $input['reference_no'] ?? '');
+        $chequeBank = trim($input['cheque_bank'] ?? '');
+        $ownerName = trim($input['owner_name'] ?? $ctx['name']);
+
+        if ($amount <= 0 || empty($chequeNumber)) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Valid amount and cheque_number are required.'], 400);
+        }
+
+        $paymentModel = new Payment();
+        $receiptNo = $paymentModel->create([
+            'society_id' => $ctx['society_id'],
+            'bill_id' => !empty($input['bill_id']) ? intval($input['bill_id']) : null,
+            'user_id' => $ctx['user_id'] ?: null,
+            'flat_number' => $ctx['flat_number'],
+            'owner_name' => $ownerName,
+            'amount' => $amount,
+            'payment_mode' => 'Cheque',
+            'payment_date' => $input['payment_date'] ?? date('Y-m-d'),
+            'reference_no' => $chequeNumber,
+            'cheque_number' => $chequeNumber,
+            'cheque_bank' => $chequeBank,
+            'notes' => $input['notes'] ?? null,
+            'status' => 'Pending'
+        ]);
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'message' => 'Cheque payment submitted! Pending clearance & approval by Chairman/Secretary/Treasurer.',
+            'receipt_number' => $receiptNo,
+            'flat_number' => $ctx['flat_number'],
+            'amount' => $amount,
+            'cheque_number' => $chequeNumber,
+            'payment_status' => 'Pending Clearance',
+            'whatsapp_message' => "🧾 *Cheque Payment Submitted*\n• Receipt Ref: *{$receiptNo}*\n• Flat: *{$ctx['flat_number']}*\n• Cheque No: *{$chequeNumber}*\n• Amount: *₹ " . number_format($amount, 2) . "*\n• Status: *Pending Clearance* (Chairman/Secretary/Treasurer will approve once cleared)"
+        ], 201);
+    }
+
+    // 8. GET /api/v1/whatsapp/payments/upi-qr?society_id=X&flat_number=Y&amount=Z
+    public function whatsappGetUpiQr() {
+        $societyId = intval($_GET['society_id'] ?? 1);
+        $flatNumber = trim($_GET['flat_number'] ?? 'Flat');
+        $amount = floatval($_GET['amount'] ?? 0);
+
+        $societyModel = new Society();
+        $society = $societyModel->findById($societyId);
+        $socName = $society['name'] ?? 'Meridian Heights CHS';
+        $upiId = 'maulikdawda1818@oksbi';
+
+        $upiUri = "upi://pay?pa={$upiId}&pn=" . rawurlencode($socName) . "&cu=INR&tn=" . rawurlencode("Maintenance-{$flatNumber}");
+        if ($amount > 0) {
+            $upiUri .= "&am=" . number_format($amount, 2, '.', '');
+        }
+        $qrImageUrl = "https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=" . rawurlencode($upiUri);
+
+        $msg = "📱 *Pay Maintenance via UPI*\n\n";
+        $msg .= "• 🏢 Society: *{$socName}*\n";
+        $msg .= "• 🏠 Flat: *{$flatNumber}*\n";
+        if ($amount > 0) $msg .= "• 💰 Amount: *₹ " . number_format($amount, 2) . "*\n";
+        $msg .= "• 🆔 UPI ID: *{$upiId}*\n\n";
+        $msg .= "Scan the QR code above and reply with your *payment screenshot* to submit for approval.";
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'society_id' => $societyId,
+            'society_name' => $socName,
+            'upi_id' => $upiId,
+            'upi_uri' => $upiUri,
+            'qr_image_url' => $qrImageUrl,
+            'whatsapp_message' => $msg
+        ]);
+    }
+
+    // 9. POST /api/v1/whatsapp/payments/upi-proof
+    public function whatsappSubmitUpiProof() {
+        $input = $this->getJsonInput();
+        $ctx = $this->resolveUserContext($input);
+        $amount = floatval($input['amount'] ?? 0);
+
+        if ($amount <= 0) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Valid payment amount is required.'], 400);
+        }
+
+        $saved = $this->saveUploadedProofOrMedia(
+            'proof_image',
+            'payments',
+            'upi_' . $ctx['society_id'],
+            ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+            $input['proof_url'] ?? $input['proof_base64'] ?? $input['image_url'] ?? null
+        );
+
+        if (isset($saved['error'])) {
+            return $this->jsonResponse(['status' => 'error', 'message' => $saved['error']], 400);
+        }
+        if (!$saved) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Please upload proof_image (or pass proof_url / proof_base64).'], 400);
+        }
+
+        $paymentModel = new Payment();
+        $receiptNo = $paymentModel->create([
+            'society_id' => $ctx['society_id'],
+            'bill_id' => !empty($input['bill_id']) ? intval($input['bill_id']) : null,
+            'user_id' => $ctx['user_id'] ?: null,
+            'flat_number' => $ctx['flat_number'],
+            'owner_name' => trim($input['owner_name'] ?? $ctx['name']),
+            'amount' => $amount,
+            'payment_mode' => 'UPI',
+            'payment_date' => $input['payment_date'] ?? date('Y-m-d'),
+            'reference_no' => $input['reference_no'] ?? null,
+            'upi_id' => 'maulikdawda1818@oksbi',
+            'proof_image_path' => $saved['path'],
+            'notes' => $input['notes'] ?? null,
+            'status' => 'Pending'
+        ]);
+
+        $baseUrl = $this->getApiBaseUrl();
+        $proofUrl = (strpos($saved['path'], 'http') === 0) ? $saved['path'] : "{$baseUrl}/" . ltrim($saved['path'], '/');
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'message' => 'UPI payment proof uploaded! Pending approval by Chairman/Secretary/Treasurer.',
+            'receipt_number' => $receiptNo,
+            'flat_number' => $ctx['flat_number'],
+            'amount' => $amount,
+            'proof_url' => $proofUrl,
+            'payment_status' => 'Pending Approval'
+        ], 201);
+    }
+
+    // 10. GET /api/v1/whatsapp/payments/bank-details?society_id=X
+    public function whatsappGetBankDetails() {
+        $societyId = intval($_GET['society_id'] ?? 1);
+        $societyModel = new Society();
+        $society = $societyModel->findById($societyId);
+
+        $socName = $society['name'] ?? 'Meridian Heights CHS';
+        $bankName = $society['bank_name'] ?? 'HDFC Bank Ltd.';
+        $accountNumber = $society['account_number'] ?? 'Not configured';
+
+        $msg = "🏦 *Society Bank Transfer Details*\n\n";
+        $msg .= "• 🏢 *Account Name:* {$socName}\n";
+        $msg .= "• 🏦 *Bank Name:* {$bankName}\n";
+        $msg .= "• 🔢 *Account Number:* {$accountNumber}\n\n";
+        $msg .= "Please complete your NEFT/IMPS/RTGS transfer and upload the *payment screenshot* to submit for approval.";
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'society_id' => $societyId,
+            'account_holder_name' => $socName,
+            'bank_name' => $bankName,
+            'account_number' => $accountNumber,
+            'whatsapp_message' => $msg
+        ]);
+    }
+
+    // 11. POST /api/v1/whatsapp/payments/bank-proof
+    public function whatsappSubmitBankProof() {
+        $input = $this->getJsonInput();
+        $ctx = $this->resolveUserContext($input);
+        $amount = floatval($input['amount'] ?? 0);
+
+        if ($amount <= 0) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Valid payment amount is required.'], 400);
+        }
+
+        $saved = $this->saveUploadedProofOrMedia(
+            'proof_image',
+            'payments',
+            'bank_' . $ctx['society_id'],
+            ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+            $input['proof_url'] ?? $input['proof_base64'] ?? $input['image_url'] ?? null
+        );
+
+        if (isset($saved['error'])) {
+            return $this->jsonResponse(['status' => 'error', 'message' => $saved['error']], 400);
+        }
+        if (!$saved) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Please upload proof_image (or pass proof_url / proof_base64).'], 400);
+        }
+
+        $paymentModel = new Payment();
+        $receiptNo = $paymentModel->create([
+            'society_id' => $ctx['society_id'],
+            'bill_id' => !empty($input['bill_id']) ? intval($input['bill_id']) : null,
+            'user_id' => $ctx['user_id'] ?: null,
+            'flat_number' => $ctx['flat_number'],
+            'owner_name' => trim($input['owner_name'] ?? $ctx['name']),
+            'amount' => $amount,
+            'payment_mode' => 'Bank Transfer',
+            'payment_date' => $input['payment_date'] ?? date('Y-m-d'),
+            'reference_no' => $input['reference_no'] ?? null,
+            'proof_image_path' => $saved['path'],
+            'notes' => $input['notes'] ?? null,
+            'status' => 'Pending'
+        ]);
+
+        $baseUrl = $this->getApiBaseUrl();
+        $proofUrl = (strpos($saved['path'], 'http') === 0) ? $saved['path'] : "{$baseUrl}/" . ltrim($saved['path'], '/');
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'message' => 'Bank Transfer proof uploaded! Pending approval by Chairman/Secretary/Treasurer.',
+            'receipt_number' => $receiptNo,
+            'flat_number' => $ctx['flat_number'],
+            'amount' => $amount,
+            'proof_url' => $proofUrl,
+            'payment_status' => 'Pending Approval'
+        ], 201);
+    }
+
+    // 12. GET /api/v1/whatsapp/payments/transactions?society_id=X&status=Pending
+    public function whatsappGetTransactions() {
+        $societyId = intval($_GET['society_id'] ?? 1);
+        $statusFilter = trim($_GET['status'] ?? 'all');
+
+        $paymentModel = new Payment();
+        $all = $paymentModel->getAll($societyId);
+        $baseUrl = $this->getApiBaseUrl();
+
+        $transactions = [];
+        foreach ($all as $p) {
+            if (strtolower($statusFilter) !== 'all' && strtolower($p['status'] ?? '') !== strtolower($statusFilter)) {
+                continue;
+            }
+            $proofUrl = '';
+            if (!empty($p['proof_image_path'])) {
+                $proofUrl = (strpos($p['proof_image_path'], 'http') === 0) ? $p['proof_image_path'] : "{$baseUrl}/" . ltrim($p['proof_image_path'], '/');
+            }
+            $transactions[] = [
+                'payment_id' => intval($p['id']),
+                'receipt_number' => $p['receipt_number'],
+                'flat_number' => $p['flat_number'],
+                'owner_name' => $p['owner_name'],
+                'amount' => floatval($p['amount']),
+                'payment_mode' => $p['payment_mode'],
+                'payment_date' => $p['payment_date'],
+                'cheque_number' => $p['cheque_number'] ?? '',
+                'reference_no' => $p['reference_no'] ?? '',
+                'proof_url' => $proofUrl,
+                'status' => $p['status'],
+                'approved_by_name' => $p['approved_by_name'] ?? '',
+                'approve_api_url' => "{$baseUrl}/api/v1/whatsapp/payments/approve"
+            ];
+        }
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'society_id' => $societyId,
+            'count' => count($transactions),
+            'transactions' => $transactions
+        ]);
+    }
+
+    // 13. POST /api/v1/whatsapp/payments/approve
+    public function whatsappApproveTransaction() {
+        $input = $this->getJsonInput();
+        $ctx = $this->resolveUserContext($input);
+
+        if (!$ctx['is_authority']) {
+            return $this->jsonResponse([
+                'status' => 'error',
+                'message' => 'Permission Denied: Only Chairman, Secretary, Treasurer, or Admin can approve payments.'
+            ], 403);
+        }
+
+        $paymentId = intval($input['payment_id'] ?? $input['id'] ?? 0);
+        if ($paymentId <= 0) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Valid payment_id is required.'], 400);
+        }
+
+        $paymentModel = new Payment();
+        $ok = $paymentModel->approve($paymentId, $ctx['society_id'], [
+            'user_id' => $ctx['user_id'] ?: null,
+            'name' => $ctx['name'],
+            'role' => $ctx['role']
+        ]);
+
+        if (!$ok) {
+            return $this->jsonResponse(['status' => 'error', 'message' => "Payment ID {$paymentId} not found in society {$ctx['society_id']}."], 404);
+        }
+
+        $baseUrl = $this->getApiBaseUrl();
+        return $this->jsonResponse([
+            'status' => 'success',
+            'message' => 'Payment approved and marked as Paid!',
+            'payment_id' => $paymentId,
+            'approved_by' => $ctx['name'],
+            'approved_role' => $ctx['role'],
+            'approved_message_url' => "{$baseUrl}/api/v1/whatsapp/payments/approved-message?payment_id={$paymentId}&society_id={$ctx['society_id']}"
+        ]);
+    }
+
+    // 14. GET /api/v1/whatsapp/payments/approved-message?payment_id=X&society_id=Y
+    public function whatsappGetApprovedMessage() {
+        $paymentId = intval($_GET['payment_id'] ?? $_GET['id'] ?? 0);
+        $societyId = intval($_GET['society_id'] ?? 1);
+
+        if ($paymentId <= 0) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Valid payment_id is required.'], 400);
+        }
+
+        $paymentModel = new Payment();
+        $payment = $paymentModel->findById($paymentId, $societyId);
+        if (!$payment) {
+            return $this->jsonResponse(['status' => 'error', 'message' => 'Payment record not found.'], 404);
+        }
+
+        $residentMobile = '';
+        $userModel = new User();
+        if (!empty($payment['user_id'])) {
+            $u = $userModel->findById($payment['user_id']);
+            if ($u) $residentMobile = $u['mobile_number'] ?? '';
+        }
+        if (empty($residentMobile)) {
+            $stmtM = $userModel->getDb()->prepare("SELECT owner_phone FROM members WHERE society_id = :soc AND flat_number = :flat LIMIT 1");
+            $stmtM->execute([':soc' => $societyId, ':flat' => $payment['flat_number']]);
+            $residentMobile = $stmtM->fetchColumn() ?: '';
+        }
+        $cleanM = preg_replace('/[^0-9]/', '', $residentMobile);
+        if (strlen($cleanM) >= 10) $cleanM = substr($cleanM, -10);
+
+        $amtStr = number_format(floatval($payment['amount']), 2);
+        $approver = $payment['approved_by_name'] ?: 'Society Committee';
+        $approverRole = $payment['approved_by_role'] ?: 'Authority';
+
+        $waMsg = "✅ *Maintenance Payment Approved!*\n\n";
+        $waMsg .= "Dear *{$payment['owner_name']}*,\n";
+        $waMsg .= "Your maintenance payment has been verified and approved.\n\n";
+        $waMsg .= "• 🧾 *Receipt No:* {$payment['receipt_number']}\n";
+        $waMsg .= "• 🏠 *Flat No:* {$payment['flat_number']}\n";
+        $waMsg .= "• 💳 *Payment Mode:* {$payment['payment_mode']}\n";
+        $waMsg .= "• 💰 *Amount Paid:* ₹ {$amtStr}\n";
+        $waMsg .= "• ✔️ *Approved By:* {$approver} ({$approverRole})\n";
+        $waMsg .= "• 📅 *Date:* {$payment['payment_date']}\n\n";
+        $waMsg .= "Thank you!";
+
+        return $this->jsonResponse([
+            'status' => 'success',
+            'payment_id' => intval($payment['id']),
+            'receipt_number' => $payment['receipt_number'],
+            'flat_number' => $payment['flat_number'],
+            'owner_name' => $payment['owner_name'],
+            'mobile_number' => $cleanM,
+            'amount' => floatval($payment['amount']),
+            'payment_mode' => $payment['payment_mode'],
+            'payment_status' => $payment['status'],
+            'approved_by_name' => $approver,
+            'approved_by_role' => $approverRole,
+            'whatsapp_message' => $waMsg
+        ]);
+    }
 }

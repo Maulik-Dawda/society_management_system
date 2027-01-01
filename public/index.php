@@ -18,6 +18,30 @@ try {
     $app->get('/api/v1/whatsapp/user-data', ['ApiController', 'whatsappGetUserData']);
     $app->post('/api/v1/whatsapp/user-data', ['ApiController', 'whatsappGetUserData']);
 
+    // Role-based Options, Notice PDF, Multi-Image Complaint, & 4-Mode Payment APIs
+    $app->get('/api/v1/whatsapp/options', ['ApiController', 'whatsappGetRoleOptions']);
+    $app->get('/api/v1/users/options', ['ApiController', 'whatsappGetRoleOptions']);
+
+    $app->post('/api/v1/whatsapp/notices/upload', ['ApiController', 'whatsappUploadNoticePdf']);
+    $app->post('/api/v1/notices/upload-pdf', ['ApiController', 'whatsappUploadNoticePdf']);
+    $app->get('/api/v1/whatsapp/notices/deliver', ['ApiController', 'whatsappDeliverNoticePdf']);
+    $app->get('/api/v1/notices/deliver', ['ApiController', 'whatsappDeliverNoticePdf']);
+
+    $app->post('/api/v1/whatsapp/complaints/register', ['ApiController', 'whatsappRegisterComplaint']);
+    $app->post('/api/v1/complaints/register', ['ApiController', 'whatsappRegisterComplaint']);
+    $app->get('/api/v1/whatsapp/complaints/send-to-authorities', ['ApiController', 'whatsappSendComplaintToAuthorities']);
+    $app->get('/api/v1/complaints/send-to-committee', ['ApiController', 'whatsappSendComplaintToAuthorities']);
+
+    $app->get('/api/v1/whatsapp/payments/options', ['ApiController', 'whatsappPaymentOptions']);
+    $app->post('/api/v1/whatsapp/payments/cheque', ['ApiController', 'whatsappSubmitChequePayment']);
+    $app->get('/api/v1/whatsapp/payments/upi-qr', ['ApiController', 'whatsappGetUpiQr']);
+    $app->post('/api/v1/whatsapp/payments/upi-proof', ['ApiController', 'whatsappSubmitUpiProof']);
+    $app->get('/api/v1/whatsapp/payments/bank-details', ['ApiController', 'whatsappGetBankDetails']);
+    $app->post('/api/v1/whatsapp/payments/bank-proof', ['ApiController', 'whatsappSubmitBankProof']);
+    $app->get('/api/v1/whatsapp/payments/transactions', ['ApiController', 'whatsappGetTransactions']);
+    $app->post('/api/v1/whatsapp/payments/approve', ['ApiController', 'whatsappApproveTransaction']);
+    $app->get('/api/v1/whatsapp/payments/approved-message', ['ApiController', 'whatsappGetApprovedMessage']);
+
     $app->get('/api/v1/auth/login', ['ApiController', 'login']);
     $app->post('/api/v1/auth/login', ['ApiController', 'login']);
     $app->get('/api/v1/auth/user-login', ['ApiController', 'userLogin']);
@@ -90,6 +114,7 @@ try {
 
     $app->get('/notices', ['SocietyController', 'notices']);
     $app->post('/notices/add', ['SocietyController', 'addNotice']);
+    $app->get('/notices/pdf', ['SocietyController', 'viewNoticePdf']);
     $app->get('/society/notices', ['SocietyController', 'notices']);
 
     $app->get('/vehicles', ['SocietyController', 'vehicles']);

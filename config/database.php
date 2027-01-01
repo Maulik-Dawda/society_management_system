@@ -150,6 +150,8 @@ class Database {
                 `category` VARCHAR(50) DEFAULT 'General',
                 `is_urgent` TINYINT(1) DEFAULT 0,
                 `content` TEXT NOT NULL,
+                `pdf_path` VARCHAR(255) NULL,
+                `pdf_name` VARCHAR(255) NULL,
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX (`society_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
@@ -411,6 +413,15 @@ class Database {
             }
             if (!$this->columnExists($pdo, 'notices', 'is_urgent')) {
                 $pdo->exec("ALTER TABLE `notices` ADD COLUMN `is_urgent` TINYINT(1) DEFAULT 0");
+            }
+            if (!$this->columnExists($pdo, 'notices', 'pdf_path')) {
+                $pdo->exec("ALTER TABLE `notices` ADD COLUMN `pdf_path` VARCHAR(255) NULL AFTER `content`");
+            }
+            if (!$this->columnExists($pdo, 'notices', 'pdf_name')) {
+                $pdo->exec("ALTER TABLE `notices` ADD COLUMN `pdf_name` VARCHAR(255) NULL AFTER `pdf_path`");
+            }
+            if (!$this->columnExists($pdo, 'complaints', 'images_json')) {
+                $pdo->exec("ALTER TABLE `complaints` ADD COLUMN `images_json` TEXT NULL AFTER `description`");
             }
 
             // Check 'payments' table columns for Maintenance Payment Approval Workflow

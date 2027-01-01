@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS `complaints` (
     `title` VARCHAR(200) NOT NULL,
     `category` VARCHAR(50) DEFAULT 'General',
     `description` TEXT NOT NULL,
+    `images_json` TEXT NULL,
     `status` ENUM('Open', 'In Progress', 'Resolved', 'Closed') DEFAULT 'Open',
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -83,6 +84,8 @@ CREATE TABLE IF NOT EXISTS `notices` (
     `category` VARCHAR(50) DEFAULT 'General',
     `is_urgent` TINYINT(1) DEFAULT 0,
     `content` TEXT NOT NULL,
+    `pdf_path` VARCHAR(255) NULL,
+    `pdf_name` VARCHAR(255) NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX (`society_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
