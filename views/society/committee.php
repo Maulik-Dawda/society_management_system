@@ -86,7 +86,7 @@
             📞 Phone: <?= $chairman ? htmlspecialchars($chairman['owner_phone'] ?: 'N/A') : 'N/A' ?><br>
             ✉ Email: <?= $chairman ? htmlspecialchars($chairman['owner_email'] ?: 'N/A') : 'N/A' ?>
           </div>
-          <button class="action-btn" onclick="openAssignModal(<?= $chairman ? $chairman['id'] : '' ?>, 'Chairman')">Assign / Change Chairman</button>
+          <button type="button" class="action-btn" onclick="openAssignModal(<?= $chairman ? intval($chairman['id']) : 'null' ?>, 'Chairman')">Assign / Change Chairman</button>
         </div>
 
         <!-- Secretary Card -->
@@ -103,7 +103,7 @@
             📞 Phone: <?= $secretary ? htmlspecialchars($secretary['owner_phone'] ?: 'N/A') : 'N/A' ?><br>
             ✉ Email: <?= $secretary ? htmlspecialchars($secretary['owner_email'] ?: 'N/A') : 'N/A' ?>
           </div>
-          <button class="action-btn" onclick="openAssignModal(<?= $secretary ? $secretary['id'] : '' ?>, 'Secretary')">Assign / Change Secretary</button>
+          <button type="button" class="action-btn" onclick="openAssignModal(<?= $secretary ? intval($secretary['id']) : 'null' ?>, 'Secretary')">Assign / Change Secretary</button>
         </div>
 
         <!-- Treasurer Card -->
@@ -120,7 +120,7 @@
             📞 Phone: <?= $treasurer ? htmlspecialchars($treasurer['owner_phone'] ?: 'N/A') : 'N/A' ?><br>
             ✉ Email: <?= $treasurer ? htmlspecialchars($treasurer['owner_email'] ?: 'N/A') : 'N/A' ?>
           </div>
-          <button class="action-btn" onclick="openAssignModal(<?= $treasurer ? $treasurer['id'] : '' ?>, 'Treasurer')">Assign / Change Treasurer</button>
+          <button type="button" class="action-btn" onclick="openAssignModal(<?= $treasurer ? intval($treasurer['id']) : 'null' ?>, 'Treasurer')">Assign / Change Treasurer</button>
         </div>
 
       </div>
@@ -128,7 +128,7 @@
       <!-- Controls & Roster Filter -->
       <div class="controls">
         <h2 style="font-family:'Fraunces',serif; font-size:20px; color:var(--green-dark);">Society Roster & Designation Assignment</h2>
-        <button class="btn" onclick="document.getElementById('assignCommitteeModal').classList.add('open')">＋ Assign Committee Role</button>
+        <button type="button" class="btn" onclick="openAssignModal(null, 'Resident')">＋ Assign Committee Role</button>
       </div>
 
       <!-- Complete Society Roster Ledger -->
