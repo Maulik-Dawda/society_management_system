@@ -225,14 +225,14 @@
                             <span style="color:var(--accent-rose);">🏢</span>
                         </div>
                         <div class="stat-value" style="color:var(--accent-rose); font-size:20px;">
-                            <?= htmlspecialchars($society['registration_number'] ?? 'Registered') ?>
+                            <?= htmlspecialchars(!empty($society['registration_number']) ? $society['registration_number'] : 'Active') ?>
                         </div>
                         <div class="stat-sub"><?= htmlspecialchars($society['name'] ?? '') ?></div>
                     </div>
                 </div>
 
                 <!-- Row 2: Hero Banner & All Categories Circles -->
-                <div style="display:grid; grid-template-columns: 2fr 1fr; gap:20px; margin-bottom:24px;">
+                <div class="dashboard-hero-grid">
                     <!-- Hero Banner Card -->
                     <div class="hero-banner" style="margin-bottom:0;">
                         <div class="hero-content">

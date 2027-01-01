@@ -8,8 +8,21 @@ $isAdmin = !empty(Session::get('is_admin'));
 $userName = Session::get('user_name') ?? 'User';
 $userInitials = strtoupper(substr($userName, 0, 2));
 ?>
+<!-- Mobile / Tablet Sticky Header Bar -->
+<div class="mobile-header">
+  <button type="button" class="mobile-menu-btn" onclick="toggleMobileSidebar()" aria-label="Open menu">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="mobile-brand-title"><?= htmlspecialchars($isAdmin ? 'Admin Portal' : $activeSocietyName) ?></div>
+  <div class="avatar" style="width:32px; height:32px; font-size:12px; background:var(--primary); color:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:700;">
+    <?= htmlspecialchars($userInitials) ?>
+  </div>
+</div>
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleMobileSidebar(false)"></div>
+
 <!-- ===== Clean White & Purple SaaS Sidebar ===== -->
-<aside class="sidebar">
+<aside class="sidebar" id="appSidebar">
+  <button type="button" class="sidebar-close-btn" onclick="toggleMobileSidebar(false)" aria-label="Close menu">✕</button>
   <div class="brand-wrap">
     <div class="brand-logo">
       <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -172,3 +185,13 @@ $userInitials = strtoupper(substr($userName, 0, 2));
     <?php endif; ?>
   </div>
 </aside>
+<script>
+function toggleMobileSidebar(forceState) {
+  const sb = document.getElementById('appSidebar');
+  const bd = document.getElementById('sidebarBackdrop');
+  if (!sb || !bd) return;
+  const shouldOpen = (typeof forceState === 'boolean') ? forceState : !sb.classList.contains('open');
+  sb.classList.toggle('open', shouldOpen);
+  bd.classList.toggle('open', shouldOpen);
+}
+</script>
